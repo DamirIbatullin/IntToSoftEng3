@@ -101,3 +101,5 @@ You can log in directly using the 1-click test buttons on the login page or usin
   - Background velocity calculation service (`AutomationsService`) comparing translator daily progress rate against remaining calendar days to project target `DueDate`.
   - Dynamic SLA risk status flags (`🟢 On Track`, `🟡 At Risk`, `🔴 Delayed`) and delay warning pills on the Project Manager Watchlist.
   - Automated project health KPI cards and quick filter tabs on the Manager Watchlist for instant tracking of bottlenecks and overdue milestones.
+
+**Check
