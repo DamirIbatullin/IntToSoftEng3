@@ -23,5 +23,13 @@ namespace EasyLang.Models
         [Required]
         [Column("role")]
         public string Role { get; set; }
+
+        [Column("full_name")]
+        [StringLength(120)]
+        public string? FullName { get; set; }
+
+        [Column("occupation")]
+        [StringLength(120)]
+        public string? Occupation { get; set; }
     }
 }

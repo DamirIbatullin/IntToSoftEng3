@@ -23,6 +23,8 @@ namespace EasyLang.Controllers
         public string Initials { get; set; }
         public string Password { get; set; }
         public string Role { get; set; }
+        public string? FullName { get; set; }
+        public string? Occupation { get; set; }
     }
 
     [ApiController]
@@ -36,6 +38,40 @@ namespace EasyLang.Controllers
         {
             _context = context;
             _configuration = configuration;
+        }
+
+        private static string ResolveFullName(EasyLang.Models.Employee user)
+        {
+            if (!string.IsNullOrWhiteSpace(user.FullName)) return user.FullName;
+            return user.Initials?.ToUpperInvariant() switch
+            {
+                "DI" => "Damir Ibatullin",
+                "MZ" => "Madi Zhassymber",
+                "DD" => "Daniyar Dulat",
+                "ZA" => "Zhankerey Askaruly",
+                "KS" => "Kausar Serikova",
+                "AS" => "Assel Suleimenova",
+                "AU" => "Alsu Urazova",
+                "ER" => "Elena Romanova",
+                "BK" => "Beknur Kassymov",
+                "LO" => "Lola Omarova",
+                "MK2" => "Murat Kenzhin",
+                _ => $"{user.Role} ({user.Initials})"
+            };
+        }
+
+        private static string ResolveOccupation(EasyLang.Models.Employee user)
+        {
+            if (!string.IsNullOrWhiteSpace(user.Occupation)) return user.Occupation;
+            return user.Role switch
+            {
+                "Project Manager" => "Project Manager",
+                "Department Manager" => "Department Manager",
+                "Chief Editor" => "Chief Editor",
+                "Translator" => "Translator",
+                "Admin" => "System Administrator",
+                _ => user.Role
+            };
         }
 
         [HttpPost("login")]
@@ -76,7 +112,9 @@ namespace EasyLang.Controllers
                 {
                     id = user.Id,
                     initials = user.Initials,
-                    role = user.Role
+                    role = user.Role,
+                    fullName = ResolveFullName(user),
+                    occupation = ResolveOccupation(user)
                 }
             });
         }
@@ -101,7 +139,9 @@ namespace EasyLang.Controllers
             {
                 id = user.Id,
                 initials = user.Initials,
-                role = user.Role
+                role = user.Role,
+                fullName = ResolveFullName(user),
+                occupation = ResolveOccupation(user)
             });
         }
 
@@ -124,7 +164,9 @@ namespace EasyLang.Controllers
                 Id = nextId,
                 Initials = request.Initials,
                 Password = request.Password,
-                Role = string.IsNullOrEmpty(request.Role) ? "Employee" : request.Role
+                Role = string.IsNullOrEmpty(request.Role) ? "Employee" : request.Role,
+                FullName = string.IsNullOrWhiteSpace(request.FullName) ? null : request.FullName.Trim(),
+                Occupation = string.IsNullOrWhiteSpace(request.Occupation) ? null : request.Occupation.Trim()
             };
 
             _context.Employees.Add(newUser);

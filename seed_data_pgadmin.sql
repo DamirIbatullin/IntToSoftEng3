@@ -9,6 +9,8 @@ ALTER TABLE "Project" ADD COLUMN IF NOT EXISTS due_date DATE;
 ALTER TABLE "Project" ADD COLUMN IF NOT EXISTS secondary_chief_editor_id INTEGER;
 ALTER TABLE "Project" ADD COLUMN IF NOT EXISTS reassignment_note TEXT;
 ALTER TABLE "Project" ADD COLUMN IF NOT EXISTS reassigned_at TIMESTAMP WITH TIME ZONE;
+ALTER TABLE "Project" ADD COLUMN IF NOT EXISTS pinned BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE "Project" ADD COLUMN IF NOT EXISTS pinned_at TIMESTAMP WITH TIME ZONE;
 
 ALTER TABLE "Activity" ADD COLUMN IF NOT EXISTS status VARCHAR(50) DEFAULT 'Pending Start';
 ALTER TABLE "Activity" ADD COLUMN IF NOT EXISTS remaining_hours_estimate NUMERIC(6, 2);
@@ -978,3 +980,37 @@ INSERT INTO "DailyWorkRecord" (activity_id, translator_id, log_date, progress_pe
 (497, 2, CURRENT_DATE - INTERVAL '1 day', 19.81, 3.96, 2.0, 'Proofreading and section review'),
 (499, 2, CURRENT_DATE - INTERVAL '2 days', 17.36, 3.47, 3.5, 'Initial translation draft'),
 (499, 2, CURRENT_DATE - INTERVAL '1 day', 16.08, 3.22, 2.0, 'Proofreading and section review');
+
+-- 6. Sprint 5: Pin Critical High-Priority Projects for Executive Watchlist
+UPDATE "Project"
+SET pinned = TRUE, pinned_at = CURRENT_TIMESTAMP
+WHERE id IN (101, 104, 107, 108);
+
+-- 7. Sprint 5: Historical TranslationDefect records for Error-Per-Page Performance Analytics
+INSERT INTO "TranslationDefect" (activity_id, project_id, editor_id, error_category, severity, location_reference, revision_comment, is_resolved, created_at)
+SELECT a.id, a.project_id, 3, v.error_category, v.severity, v.location_ref, v.comment, TRUE, NOW() - v.age_interval
+FROM (VALUES
+  (100, 'Terminology', 'Major', 'Page 2, Para 3', 'Inconsistent legal term translation for indemnity clause.', INTERVAL '12 days'),
+  (108, 'Grammar & Syntax', 'Minor', 'Page 4, Line 11', 'Missing conditional verb agreement in technical appendix.', INTERVAL '10 days'),
+  (169, 'Omission', 'Critical', 'Page 3, Table 1', 'Skipped safety warning bullet point in aviation checklist.', INTERVAL '8 days'),
+  (167, 'Terminology', 'Major', 'Page 1, Sec 2', 'Mistranslated financial compliance term.', INTERVAL '9 days'),
+  (193, 'Accuracy', 'Critical', 'Page 2, Clause 4', 'Numeric threshold altered from 15% to 51% in audit summary.', INTERVAL '7 days'),
+  (196, 'Formatting', 'Minor', 'Page 5, Header', 'Currency symbol formatting mismatch.', INTERVAL '6 days'),
+  (203, 'Terminology', 'Major', 'Page 3, Para 1', 'Inconsistent automotive subsystem naming.', INTERVAL '5 days'),
+  (205, 'Accuracy', 'Major', 'Page 2, Diagram B', 'Brake pressure unit converted inaccurately.', INTERVAL '4 days'),
+  (238, 'Omission', 'Critical', 'Page 1, Alert Box', 'Omitted incident escalation contact line.', INTERVAL '3 days'),
+  (114, 'Terminology', 'Major', 'Page 2, Sec 1.4', 'GDPR term translated using colloquial phrasing.', INTERVAL '11 days'),
+  (142, 'Style & Tone', 'Minor', 'Page 3, CTA', 'Overly formal register for e-commerce copy.', INTERVAL '9 days'),
+  (148, 'Grammar & Syntax', 'Minor', 'Page 2, Para 4', 'Punctuation spacing error in localized footer.', INTERVAL '7 days'),
+  (173, 'Accuracy', 'Critical', 'Page 4, Dosage Table', 'Incorrect dosage frequency unit in clinical trial form.', INTERVAL '6 days'),
+  (226, 'Terminology', 'Major', 'Page 2, Claim 3', 'Patent claim phrasing deviates from standard glossary.', INTERVAL '5 days'),
+  (161, 'Omission', 'Major', 'Page 3, Sec 5', 'Missing footnote reference in flight operations section.', INTERVAL '8 days'),
+  (219, 'Formatting', 'Minor', 'Page 1, Index', 'Broken markdown bullet indentation in glossary.', INTERVAL '4 days'),
+  (101, 'Terminology', 'Major', 'Page 3, Sec 2.1', 'Wrong regulatory acronym expansion.', INTERVAL '10 days'),
+  (126, 'Style & Tone', 'Minor', 'Page 2, Slide 4', 'Marketing headline phrasing slightly literal.', INTERVAL '6 days'),
+  (102, 'Accuracy', 'Major', 'Page 2, Sec 3', 'Operational step sequence inverted.', INTERVAL '8 days'),
+  (144, 'Terminology', 'Critical', 'Page 1, Banner', 'Incorrect security protocol name in checkout flow.', INTERVAL '5 days'),
+  (146, 'Grammar & Syntax', 'Minor', 'Page 3, Para 2', 'Subject-verb agreement typo.', INTERVAL '4 days')
+) AS v(act_id, error_category, severity, location_ref, comment, age_interval)
+INNER JOIN "Activity" a ON a.id = v.act_id
+WHERE EXISTS (SELECT 1 FROM "Employee" WHERE id = 3);

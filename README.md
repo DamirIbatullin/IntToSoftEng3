@@ -86,6 +86,31 @@ You can log in directly using the 1-click test buttons on the login page or usin
   - Project Manager reassignment dropdown modal for temporary secondary Chief Editor allocation (`PUT /api/projects/{id}/reassign-editor`, `GET /api/employees/chief-editors`).
   - Database permissions table (`ProjectEditorAccess`) and backend authorization allowing secondary Chief Editors full access to review metrics, defect logging, and status toggles.
 
+---
 
-## Links: Google Drive
-https://drive.google.com/drive/folders/1rDDJSOlEtRD9Lzfgu0iOuL5hMkJK7zxZ?usp=sharing
+## 📦 Sprint 4 (Iteration 4): Automations & Data Sync
+* **Story #9 - Dynamic Remaining Workload Recalculation**:
+  - Automatic backend formula recalculating Total Remaining % and remaining hours based on defect severity and correction volume (Critical: +20%, Major: +10%, Minor: +5%, with minimum 15% rejection setback).
+  - Dual-layer dynamic progress bars rendering effective progress, base translated progress, and striped correction setback regions across the Translator workspace, project detail view, and Watchlist.
+  - Reactive recalculation endpoints (`GET /api/activities/{id}/workload`, `POST /api/activities/{id}/defects`, `PATCH /api/activities/{id}/defects/{defectId}/resolve`, `PUT /api/activities/{id}/review-status`).
+* **Story #10 - Missing Entry Automations**:
+  - Background automation worker (`BackgroundAutomationWorker`) running periodic and end-of-day checks to identify active translators missing daily progress logs or Friday weekly estimations.
+  - Interactive in-app `NotificationBell` component with real-time unread badge counters, category filtering, and 1-click action triggers ("Log Work Now", "Submit Estimation").
+  - Persistent alert notifications in PostgreSQL `AlertNotification` table (`/api/automations/alerts`, `/api/automations/trigger-missing-log-check`) with auto-dismissal when logs or estimations are submitted.
+* **Story #11 - Automated Project Status**:
+  - Background velocity calculation service (`AutomationsService`) comparing translator daily progress rate against remaining calendar days to project target `DueDate`.
+  - Dynamic SLA risk status flags (`🟢 On Track`, `🟡 At Risk`, `🔴 Delayed`) and delay warning pills on the Project Manager Watchlist.
+  - Automated project health KPI cards and quick filter tabs on the Manager Watchlist for instant tracking of bottlenecks and overdue milestones.
+
+---
+
+## 📦 Sprint 5 (Iteration 5): Resource Schedules & Overviews
+* **Story #12 - Translator Availability Overview**:
+  - PM resource schedule endpoint (`GET /api/management/translator-availability`) aggregating active project remaining hours, weekly capacity utilization, and next free date per Translator.
+  - Interactive 14-day calendar availability matrix (`TranslatorAvailabilityView`) visualizing daily capacity load (`Free`, `Light`, `Optimal`, `Overloaded`, `Weekend`) with week navigation, day-cell project breakdowns, and 1-click activity assignment.
+* **Story #13 - View Translator Mistakes**:
+  - Aggregate PostgreSQL SQL queries (`GET /api/management/translator-mistakes`, `GET /api/management/translator-mistakes/{translatorId}`) tracking historical mistake counts, severity breakdowns, and top mistake categories per translator.
+  - Compact PM Mistakes Overview (`TranslatorPerformanceView`) highlighting translators flagged for coaching with severity filters and drill-down coaching reports.
+* **Story #14 - Pin High-Priority Projects**:
+  - Boolean `pinned` and `pinned_at` columns on the PostgreSQL `Project` table with toggle and filtered executive watchlist endpoints (`PATCH /api/projects/{id}/pin`, `GET /api/projects/executive-watchlist`, `GET /api/projects?pinnedOnly=true`).
+  - Executive Watchlist UI (`ExecutiveWatchlistView`) displaying pinned critical projects with executive KPI cards, SLA risk warnings, dual-layer progress tracking, and quick-pin controls.

@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import DailyLogModal from './DailyLogModal';
 import TranslatorProjectDetail from './TranslatorProjectDetail';
+import NotificationBell from './NotificationBell';
+import Sidebar from './Sidebar';
 
 export default function TranslatorDashboard({ userProfile, onLogout }) {
   const [activities, setActivities] = useState([]);
@@ -14,6 +16,8 @@ export default function TranslatorDashboard({ userProfile, onLogout }) {
   const [overheadCategory, setOverheadCategory] = useState('Lunch');
   const [overheadHours, setOverheadHours] = useState('0.0');
   const [overheadSuccess, setOverheadSuccess] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
+  const pageSize = 5;
   const searchTimeoutRef = useRef(null);
 
   // Ref to track currently selected activity ID synchronously (avoids stale closure bug when closing)
@@ -78,10 +82,53 @@ export default function TranslatorDashboard({ userProfile, onLogout }) {
     }, 250);
   };
 
+  const matchesActivitySearch = (act, rawQuery) => {
+    if (!rawQuery || !rawQuery.trim()) return true;
+    let q = rawQuery.trim().toLowerCase();
+    if (q.startsWith('id ')) q = q.slice(3).trim();
+    q = q.replace(/^#/, '');
+    if (!q) return true;
+
+    const pNum = String(act.projectNumber ?? '').toLowerCase();
+    const aNum = String(act.activityNumber ?? '1').toLowerCase();
+    const aNumPadded = aNum.length === 1 ? `0${aNum}` : aNum;
+    const actId = String(act.activityId ?? '').toLowerCase();
+    const combinedId = `${pNum}-${aNum}`;
+    const combinedIdPadded = `${pNum}-${aNumPadded}`;
+    const pName = String(act.projectName ?? '').toLowerCase();
+    const aName = String(act.activityName ?? '').toLowerCase();
+
+    // If query is numeric or ID format (e.g., "101", "101-1", "101-01")
+    if (/^[\d-]+$/.test(q)) {
+      return (
+        pNum === q ||
+        actId === q ||
+        combinedId === q ||
+        combinedIdPadded === q ||
+        pNum.includes(q) ||
+        combinedId.startsWith(q) ||
+        combinedIdPadded.startsWith(q)
+      );
+    }
+
+    // Direct substring match on Project Name, Activity Name, or ID
+    if (pName.includes(q) || aName.includes(q) || combinedId.includes(q) || pNum.includes(q)) {
+      return true;
+    }
+
+    // Multi-word token check: every word in the search query must appear in projectName, activityName, or ID
+    const tokens = q.split(/[\s\-_]+/).filter(Boolean);
+    const searchableText = `${pNum} ${combinedId} ${combinedIdPadded} ${pName} ${aName}`;
+    return tokens.length > 0 && tokens.every(token => searchableText.includes(token));
+  };
+
+  const filteredActivities = activities.filter(act => matchesActivitySearch(act, searchQuery));
+
   // Featured activity prioritizes Revision Requested or In-Progress activities
   const featuredActivity =
-    activities.find(a => a.status === 'Revision Requested') ||
-    activities.find(a => parseFloat(a.cumulativeProgress || 0) < 100 && a.status !== 'In Review') ||
+    filteredActivities.find(a => a.status === 'Revision Requested') ||
+    filteredActivities.find(a => parseFloat(a.cumulativeProgress || 0) < 100 && a.status !== 'In Review') ||
+    filteredActivities[0] ||
     activities[0];
 
   const handleQuickAddWork = async (e) => {
@@ -212,36 +259,25 @@ export default function TranslatorDashboard({ userProfile, onLogout }) {
   return (
     <div className="flex min-h-screen bg-[#f8fafc] font-sans text-slate-800">
       
-      {/* Figma Dark Left Sidebar */}
-      <aside className="w-16 md:w-20 bg-[#111827] flex flex-col items-center py-6 shadow-xl z-20 shrink-0 relative">
-        <button 
-          type="button"
-          onClick={handleCloseProjectDetail}
-          className="bg-[#1f2937] hover:bg-[#374151] p-2.5 rounded-xl text-white mb-8 transition-colors cursor-pointer"
-          title="Translator Workspace Home"
-          aria-label="Navigation Menu"
-        >
-          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 6h16M4 12h16M4 18h16" />
-          </svg>
-        </button>
-
-        {/* User Initials Avatar */}
-        <div className="w-10 h-10 rounded-xl bg-indigo-500/20 text-indigo-300 border border-indigo-400/30 flex items-center justify-center font-bold text-xs">
-          {userProfile?.initials || 'TR'}
-        </div>
-
-        {/* Logout at bottom */}
-        <button 
-          onClick={onLogout} 
-          title="Sign Out"
-          className="text-slate-400 hover:text-red-400 p-2.5 rounded-xl hover:bg-slate-800 transition-colors absolute bottom-6"
-        >
-          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
-          </svg>
-        </button>
-      </aside>
+      <Sidebar
+        userProfile={userProfile}
+        onLogout={onLogout}
+        accentColor="indigo"
+        activeId="workspace"
+        onSelectNav={handleCloseProjectDetail}
+        navItems={[
+          {
+            id: 'workspace',
+            label: 'Translator Workspace',
+            onClick: handleCloseProjectDetail,
+            icon: (
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
+              </svg>
+            )
+          }
+        ]}
+      />
 
       {/* Main Workspace Body */}
       <div className="flex-1 w-full overflow-x-hidden p-4 sm:p-6 md:p-8 max-w-7xl">
@@ -253,7 +289,7 @@ export default function TranslatorDashboard({ userProfile, onLogout }) {
           />
         ) : (
           <>
-            {/* Header matching Figma */}
+            {/* Header matching Figma + Sprint 4 Automated Notifications */}
             <header className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4 mb-6">
               <div>
                 <h1 className="text-2xl sm:text-[28px] font-extrabold text-[#111827] tracking-tight">
@@ -264,13 +300,58 @@ export default function TranslatorDashboard({ userProfile, onLogout }) {
                 </p>
               </div>
 
-              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-semibold bg-indigo-50/80 text-indigo-700 border border-indigo-200/80 shadow-2xs">
-                <svg className="w-4 h-4 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
-                </svg>
-                <span>Weekly status report due by Friday, 18:00</span>
+              <div className="flex items-center gap-3 self-start sm:self-auto">
+                <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-semibold bg-indigo-50/80 text-indigo-700 border border-indigo-200/80 shadow-2xs">
+                  <svg className="w-4 h-4 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
+                  </svg>
+                  <span>Weekly status report due by Friday, 18:00</span>
+                </div>
+
+                {/* Story #10 Automated Notification Bell */}
+                <NotificationBell
+                  allowedProjectIds={Array.from(new Set(activities.map(a => a.projectId).filter(Boolean)))}
+                  onOpenDailyLog={(actId) => {
+                    const matched = activities.find(a => a.activityId === actId || a.activityId === parseInt(actId, 10));
+                    if (matched) handleOpenProjectDetail(matched);
+                  }}
+                  onOpenProjectDetail={(actId) => {
+                    const matched = activities.find(a => a.activityId === actId || a.activityId === parseInt(actId, 10));
+                    if (matched) handleOpenProjectDetail(matched);
+                  }}
+                  onRefreshData={() => fetchActivities(searchQuery)}
+                />
               </div>
             </header>
+
+            {/* Story #10: Automated Missing Daily Progress Alert Banner */}
+            {activities.filter(a => a.isMissingTodayLog && a.status !== 'Completed' && a.status !== 'Approved').length > 0 && (
+              <div className="mb-6 p-4 rounded-2xl bg-amber-50/90 border-2 border-amber-300 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <span className="w-9 h-9 rounded-xl bg-amber-200 text-amber-900 flex items-center justify-center font-bold text-base shrink-0 shadow-2xs">
+                    ⚠️
+                  </span>
+                  <div>
+                    <h3 className="text-xs sm:text-sm font-extrabold text-amber-900">
+                      Automated Alert: Daily Progress Entry Missing ({activities.filter(a => a.isMissingTodayLog && a.status !== 'Completed' && a.status !== 'Approved').length} active {activities.filter(a => a.isMissingTodayLog && a.status !== 'Completed' && a.status !== 'Approved').length === 1 ? 'task' : 'tasks'})
+                    </h3>
+                    <p className="text-[11px] text-amber-800">
+                      You haven't recorded today's work yet. Logging progress daily keeps automated project health and delivery forecasts accurate.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const firstMissing = activities.find(a => a.isMissingTodayLog && a.status !== 'Completed' && a.status !== 'Approved');
+                    if (firstMissing) handleOpenProjectDetail(firstMissing);
+                  }}
+                  className="px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs shadow-xs transition-colors shrink-0 cursor-pointer self-start sm:self-auto"
+                >
+                  View &amp; Log Daily Progress &rarr;
+                </button>
+              </div>
+            )}
 
             {/* Live Search Bar (Story #4) */}
             <div className="mb-6">
@@ -331,20 +412,47 @@ export default function TranslatorDashboard({ userProfile, onLogout }) {
                         </div>
                       )}
 
-                      {/* Progress Bar */}
+                      {/* Dynamic Progress & Setback Bar (Story #9) */}
                       <div className="mb-4">
                         <div className="flex justify-between items-center text-xs font-semibold text-slate-600 mb-1.5">
-                          <span>Progress</span>
+                          <div className="flex items-center gap-1.5">
+                            <span>Progress</span>
+                            {parseFloat(featuredActivity.correctionSetbackPercentage || 0) > 0 && (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
+                                +{parseFloat(featuredActivity.correctionSetbackPercentage).toFixed(1)}% Correction Setback
+                              </span>
+                            )}
+                          </div>
                           <span className="font-bold text-slate-900">
-                            {parseFloat(featuredActivity.cumulativeProgress || 0).toFixed(2)}%
+                            {parseFloat(featuredActivity.effectiveProgress || featuredActivity.cumulativeProgress || 0).toFixed(2)}%
+                            {parseFloat(featuredActivity.correctionSetbackPercentage || 0) > 0 && (
+                              <span className="text-slate-400 font-normal text-[11px] ml-1">
+                                (Base: {parseFloat(featuredActivity.cumulativeProgress || 0).toFixed(1)}%)
+                              </span>
+                            )}
                           </span>
                         </div>
-                        <div className="w-full bg-slate-100 h-2.5 rounded-full overflow-hidden">
+                        <div className="w-full bg-slate-100 h-3 rounded-full overflow-hidden flex">
                           <div 
                             className="bg-indigo-600 h-full transition-all duration-300"
-                            style={{ width: `${Math.min(100, parseFloat(featuredActivity.cumulativeProgress || 0))}%` }}
+                            style={{ width: `${Math.min(100, parseFloat(featuredActivity.effectiveProgress || featuredActivity.cumulativeProgress || 0))}%` }}
                           />
+                          {parseFloat(featuredActivity.correctionSetbackPercentage || 0) > 0 && (
+                            <div
+                              className="bg-amber-400 h-full opacity-80"
+                              style={{
+                                width: `${Math.min(100 - (featuredActivity.effectiveProgress || 0), parseFloat(featuredActivity.correctionSetbackPercentage))}%`,
+                                backgroundImage: 'repeating-linear-gradient(45deg, transparent, transparent 5px, rgba(0,0,0,0.15) 5px, rgba(0,0,0,0.15) 10px)'
+                              }}
+                            />
+                          )}
                         </div>
+                        {parseFloat(featuredActivity.correctionSetbackPercentage || 0) > 0 && (
+                          <div className="flex justify-between items-center text-[10px] text-amber-700 font-medium mt-1">
+                            <span>⚠️ Rework required: Remaining hours increased to {featuredActivity.remainingHoursEstimate}h</span>
+                            <span>Remaining: {parseFloat(featuredActivity.remainingPercentage || (100 - (featuredActivity.effectiveProgress || 0))).toFixed(1)}%</span>
+                          </div>
+                        )}
                       </div>
 
                       {/* Quick Inline Log: Today's Work */}
@@ -483,7 +591,7 @@ export default function TranslatorDashboard({ userProfile, onLogout }) {
               <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
                 <h2 className="text-base font-bold text-slate-900">My Projects</h2>
                 <span className="text-xs font-semibold text-slate-400">
-                  {activities.length} total projects
+                  {filteredActivities.length} total projects
                 </span>
               </div>
 
@@ -492,72 +600,99 @@ export default function TranslatorDashboard({ userProfile, onLogout }) {
                   <div className="w-6 h-6 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin mx-auto mb-2" />
                   Loading assigned projects...
                 </div>
-              ) : activities.length === 0 ? (
+              ) : filteredActivities.length === 0 ? (
                 <div className="py-12 text-center text-slate-400 text-sm">
                   {searchQuery ? `No projects found matching "${searchQuery}"` : 'No translation projects currently assigned to your account.'}
                 </div>
               ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse">
+                <>
+                  <table className="w-full table-fixed text-left border-collapse">
                     <thead>
-                      <tr className="border-b border-slate-100 text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-                        <th className="py-3 px-5">Project</th>
-                        <th className="py-3 px-5 w-48">Progress</th>
-                        <th className="py-3 px-5 whitespace-nowrap">Status</th>
-                        <th className="py-3 px-5 text-right whitespace-nowrap">Next Action</th>
+                      <tr className="border-b border-slate-100 text-[11px] font-bold text-slate-400 uppercase tracking-wider bg-slate-50/50">
+                        <th className="py-3 px-4 w-[38%]">Project</th>
+                        <th className="py-3 px-3 w-[14%]">Hours</th>
+                        <th className="py-3 px-3 w-[18%]">Progress</th>
+                        <th className="py-3 px-3 w-[16%]">Status</th>
+                        <th className="py-3 px-4 w-[14%] text-right">Action</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                      {activities.map((act) => {
-                        const progress = parseFloat(act.cumulativeProgress || 0);
-                        const isCompleted = progress >= 100;
+                      {filteredActivities
+                        .slice((currentPage - 1) * pageSize, currentPage * pageSize)
+                        .map((act) => {
+                        const baseProgress = parseFloat(act.cumulativeProgress || 0);
+                        const setback = parseFloat(act.correctionSetbackPercentage || 0);
+                        const effectiveProgress = parseFloat(act.effectiveProgress ?? Math.max(0, baseProgress - setback));
+                        const isCompleted = effectiveProgress >= 100 && setback === 0;
                         const plannedTotal = parseFloat(act.plannedHours) > 0 ? parseFloat(act.plannedHours) : 28;
-                        const rawRem = plannedTotal * Math.max(0, (100 - progress) / 100);
-                        const roundedRem = Math.round(rawRem * 2) / 2;
-                        const remainingHrs = Number.isInteger(roundedRem) ? roundedRem.toString() : roundedRem.toFixed(1);
+                        const remainingHrs = act.remainingHoursEstimate != null ? act.remainingHoursEstimate : Math.round(plannedTotal * (Math.max(0, 100 - effectiveProgress) / 100) * 2) / 2;
                         const { label: statusLabel, color: statusColor } = getActivityStatusPresentation(act);
 
                         return (
                           <tr key={act.activityId} className="hover:bg-slate-50/60 transition-colors">
-                            <td className="py-4 px-5">
-                              <p className="text-sm font-bold text-slate-900">{act.projectName}</p>
-                              <p className="text-xs text-slate-400 font-medium mt-0.5">
-                                ID {act.projectNumber}-{act.activityNumber} {act.activityName && `• ${act.activityName}`} &bull; <span className="text-slate-600 font-semibold">{remainingHrs}h remaining of {plannedTotal}h</span>
-                              </p>
-                              {act.openDefectsCount > 0 && (
-                                <p className="text-[11px] text-red-600 font-bold mt-1">
-                                  ⚠ {act.openDefectsCount} editorial {act.openDefectsCount === 1 ? 'defect' : 'defects'} logged
-                                </p>
-                              )}
+                            <td className="py-3.5 px-4 min-w-0">
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span className="text-xs font-bold text-indigo-600 shrink-0">
+                                  #{act.projectNumber}-{act.activityNumber}
+                                </span>
+                                <p className="text-sm font-bold text-slate-900 truncate">{act.projectName}</p>
+                              </div>
+                              <div className="flex items-center gap-2 mt-0.5 min-w-0">
+                                <span className="text-xs text-slate-400 truncate">
+                                  {act.activityName || 'Translation Activity'}
+                                </span>
+                                {setback > 0 && (
+                                  <span className="text-[10px] text-amber-700 font-bold shrink-0">
+                                    +{setback.toFixed(0)}% setback
+                                  </span>
+                                )}
+                              </div>
                             </td>
 
-                            <td className="py-4 px-5">
+                            <td className="py-3.5 px-3 text-xs">
+                              <div className="font-bold text-slate-900">{remainingHrs}h left</div>
+                              <div className="text-[11px] text-slate-400">of {plannedTotal}h</div>
+                            </td>
+
+                            <td className="py-3.5 px-3">
                               <div className="space-y-1">
-                                <span className="text-xs font-bold text-slate-800">
-                                  {progress.toFixed(2)}%
-                                </span>
-                                <div className="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
+                                <div className="flex items-center justify-between text-xs font-bold text-slate-800">
+                                  <span>{effectiveProgress.toFixed(0)}%</span>
+                                  {act.isMissingTodayLog && (
+                                    <span className="text-[10px] text-amber-700 font-semibold">Log due</span>
+                                  )}
+                                </div>
+                                <div className="w-full bg-slate-100 h-2 rounded-full overflow-hidden flex">
                                   <div 
                                     className={`h-full ${isCompleted ? 'bg-emerald-500' : 'bg-indigo-600'}`}
-                                    style={{ width: `${Math.min(100, progress)}%` }}
+                                    style={{ width: `${Math.min(100, effectiveProgress)}%` }}
                                   />
+                                  {setback > 0 && (
+                                    <div
+                                      className="bg-amber-400 h-full opacity-80"
+                                      style={{
+                                        width: `${Math.min(100 - effectiveProgress, setback)}%`,
+                                        backgroundImage: 'repeating-linear-gradient(45deg, transparent, transparent 3px, rgba(0,0,0,0.15) 3px, rgba(0,0,0,0.15) 6px)'
+                                      }}
+                                    />
+                                  )}
                                 </div>
                               </div>
                             </td>
 
-                            <td className="py-4 px-5 whitespace-nowrap">
-                              <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border whitespace-nowrap ${statusColor}`}>
+                            <td className="py-3.5 px-3">
+                              <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold border ${statusColor}`}>
                                 {statusLabel}
                               </span>
                             </td>
 
-                            <td className="py-4 px-5 text-right whitespace-nowrap">
+                            <td className="py-3.5 px-4 text-right">
                               <button
                                 type="button"
                                 onClick={() => handleOpenProjectDetail(act)}
-                                className="px-3.5 py-1.5 text-xs font-bold rounded-lg transition-colors border border-indigo-200 text-indigo-600 hover:bg-indigo-50 whitespace-nowrap cursor-pointer"
+                                className="px-3 py-1.5 text-xs font-bold rounded-lg transition-colors border border-indigo-200 text-indigo-600 hover:bg-indigo-50 cursor-pointer"
                               >
-                                Add work
+                                Open &rarr;
                               </button>
                             </td>
                           </tr>
@@ -565,7 +700,37 @@ export default function TranslatorDashboard({ userProfile, onLogout }) {
                       })}
                     </tbody>
                   </table>
-                </div>
+
+                  {filteredActivities.length > pageSize && (
+                    <div className="px-4 py-3 border-t border-slate-100 flex items-center justify-between text-xs">
+                      <span className="text-slate-500 font-medium">
+                        Showing {(currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, filteredActivities.length)} of {filteredActivities.length}
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                          disabled={currentPage === 1}
+                          className="px-2.5 py-1 rounded-lg border border-slate-200 font-bold text-slate-600 disabled:opacity-30 hover:bg-slate-50 cursor-pointer"
+                        >
+                          Prev
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setCurrentPage((p) =>
+                              Math.min(Math.ceil(filteredActivities.length / pageSize), p + 1)
+                            )
+                          }
+                          disabled={currentPage >= Math.ceil(filteredActivities.length / pageSize)}
+                          className="px-2.5 py-1 rounded-lg border border-slate-200 font-bold text-slate-600 disabled:opacity-30 hover:bg-slate-50 cursor-pointer"
+                        >
+                          Next
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </>
               )}
             </div>
           </>
