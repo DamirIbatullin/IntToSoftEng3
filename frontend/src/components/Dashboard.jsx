@@ -1,7 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import NotificationBell from './NotificationBell';
+import TranslatorAvailabilityView from './TranslatorAvailabilityView';
+import TranslatorPerformanceView from './TranslatorPerformanceView';
+import Sidebar from './Sidebar';
+import TaskTransferWizardModal from './TaskTransferWizardModal';
+import BillingExportView from './BillingExportView';
 
 export default function Dashboard({ userProfile, onLogout }) {
+  const [activeTab, setActiveTab] = useState('watchlist'); // 'watchlist' | 'availability' | 'performance' | 'billing'
   const [projects, setProjects] = useState([]);
   const [translatorsList, setTranslatorsList] = useState([]);
   const [chiefEditorsList, setChiefEditorsList] = useState([]);
@@ -13,6 +19,14 @@ export default function Dashboard({ userProfile, onLogout }) {
   const [isAttentionExpanded, setIsAttentionExpanded] = useState(false);
   const [isTriggeringAutomations, setIsTriggeringAutomations] = useState(false);
   const [automationToast, setAutomationToast] = useState('');
+  const [delayDetection, setDelayDetection] = useState({
+    risingCount: 0,
+    warningBandCount: 0,
+    criticalBandCount: 0,
+    activities: []
+  });
+  const [isDelayBannerExpanded, setIsDelayBannerExpanded] = useState(false);
+  const [transferWizard, setTransferWizard] = useState({ isOpen: false, fromTranslatorId: '' });
   const pageSize = 5;
 
   // Story #8: Reassign Editors Modal state
@@ -39,7 +53,23 @@ export default function Dashboard({ userProfile, onLogout }) {
     fetchTranslators();
     fetchChiefEditors();
     fetchProjects();
+    fetchDelayDetection();
   }, []);
+
+  const fetchDelayDetection = async () => {
+    try {
+      const token = localStorage.getItem('easyLangToken');
+      const res = await fetch('http://localhost:5156/api/automations/delay-detection?risingOnly=true', {
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setDelayDetection(data);
+      }
+    } catch (err) {
+      console.error('Could not fetch delay detection metrics', err);
+    }
+  };
 
   const fetchTranslators = async () => {
     try {
@@ -263,7 +293,7 @@ export default function Dashboard({ userProfile, onLogout }) {
     try {
       setIsTriggeringAutomations(true);
       const token = localStorage.getItem('easyLangToken');
-      const [resLogs, resSync] = await Promise.all([
+      const [resLogs, resSync, resDelay] = await Promise.all([
         fetch('http://localhost:5156/api/automations/trigger-missing-log-check', {
           method: 'POST',
           headers: { 'Authorization': `Bearer ${token}` }
@@ -271,16 +301,22 @@ export default function Dashboard({ userProfile, onLogout }) {
         fetch('http://localhost:5156/api/automations/sync-project-statuses', {
           method: 'POST',
           headers: { 'Authorization': `Bearer ${token}` }
+        }),
+        fetch('http://localhost:5156/api/automations/trigger-delay-detection', {
+          method: 'POST',
+          headers: { 'Authorization': `Bearer ${token}` }
         })
       ]);
 
       const logsData = await resLogs.json();
       const syncData = await resSync.json();
+      const delayData = resDelay.ok ? await resDelay.json() : { risingCount: 0 };
 
       setAutomationToast(
-        `Automations executed: ${logsData.alertsCreated ?? 0} missing log alert(s) generated & ${syncData.projectsSynced ?? 0} project velocity health statuses synchronized!`
+        `Automations executed: ${logsData.alertsCreated ?? 0} missing log alert(s), ${syncData.projectsSynced ?? 0} project velocity statuses synced, & ${delayData.risingCount ?? 0} rising expected hours flag(s)!`
       );
       await fetchProjects();
+      await fetchDelayDetection();
       setTimeout(() => setAutomationToast(''), 6000);
     } catch (err) {
       console.error('Failed to trigger automations', err);
@@ -291,6 +327,38 @@ export default function Dashboard({ userProfile, onLogout }) {
     }
   };
 
+  // Story #14: Toggle Pin High-Priority Project
+  const handleTogglePin = async (project, explicitState = null) => {
+    const targetState = explicitState !== null ? explicitState : !project.pinned;
+    try {
+      const token = localStorage.getItem('easyLangToken');
+      const res = await fetch(`http://localhost:5156/api/projects/${project.projectId}/pin`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify({ pinned: targetState })
+      });
+
+      if (res.ok) {
+        const data = await res.json();
+        setProjects(prev => prev.map(p =>
+          p.projectId === project.projectId
+            ? { ...p, pinned: data.pinned, pinnedAt: data.pinnedAt }
+            : p
+        ));
+        if (data.message) {
+          setAutomationToast(data.message);
+          setTimeout(() => setAutomationToast(''), 4000);
+        }
+      }
+    } catch (err) {
+      console.error('Failed to toggle pin state', err);
+    }
+  };
+
+  const pinnedCount = projects.filter(p => p.pinned).length;
   const onTrackCount = projects.filter(p => (p.healthStatus === 'On Track' || !p.healthStatus) && p.status !== 'Delayed').length;
   const atRiskCount = projects.filter(p => p.healthStatus === 'At Risk').length;
   const delayedCount = projects.filter(p => p.healthStatus === 'Delayed').length;
@@ -299,6 +367,7 @@ export default function Dashboard({ userProfile, onLogout }) {
   const filteredProjects = projects.filter(p => {
     let matchesStatus = true;
     if (statusFilter === 'All') matchesStatus = true;
+    else if (statusFilter === 'Pinned') matchesStatus = !!p.pinned;
     else if (statusFilter === 'On Track') matchesStatus = p.healthStatus === 'On Track';
     else if (statusFilter === 'At Risk') matchesStatus = p.healthStatus === 'At Risk';
     else if (statusFilter === 'Delayed') matchesStatus = p.healthStatus === 'Delayed';
@@ -452,50 +521,94 @@ export default function Dashboard({ userProfile, onLogout }) {
   return (
     <div className="flex min-h-screen bg-[#f8fafc] font-sans text-slate-800">
       
-      {/* Figma Dark Sidebar */}
-      <aside className="w-16 md:w-20 bg-[#111827] flex flex-col items-center py-6 shadow-xl z-20 shrink-0 relative">
-        <button 
-          className="bg-[#1f2937] hover:bg-[#374151] p-2.5 rounded-xl text-white mb-8 transition-colors"
-          title="Menu"
-          aria-label="Navigation Menu"
-        >
-          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 6h16M4 12h16M4 18h16" />
-          </svg>
-        </button>
-
-        {/* User Initials Avatar */}
-        <div className="w-10 h-10 rounded-xl bg-indigo-500/20 text-indigo-300 border border-indigo-400/30 flex items-center justify-center font-bold text-xs">
-          {userProfile?.initials || 'PM'}
-        </div>
-
-        {/* Logout at bottom */}
-        <button 
-          onClick={onLogout} 
-          title="Sign Out"
-          className="text-slate-400 hover:text-red-400 p-2.5 rounded-xl hover:bg-slate-800 transition-colors absolute bottom-6"
-        >
-          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
-          </svg>
-        </button>
-      </aside>
+      <Sidebar
+        userProfile={userProfile}
+        onLogout={onLogout}
+        accentColor="indigo"
+        activeId={activeTab}
+        onSelectNav={setActiveTab}
+        navItems={[
+          {
+            id: 'watchlist',
+            label: 'All Projects Watchlist',
+            icon: (
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />
+              </svg>
+            )
+          },
+          {
+            id: 'availability',
+            label: 'Translator Availability',
+            icon: (
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+              </svg>
+            )
+          },
+          {
+            id: 'performance',
+            label: 'Translator Mistakes',
+            icon: (
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+              </svg>
+            )
+          },
+          {
+            id: 'billing',
+            label: 'Billing & Invoicing Export',
+            icon: (
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 14l6-6m-5.5.5h.01m4.99 5h.01M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16l3.5-2 3.5 2 3.5-2 3.5 2z" />
+              </svg>
+            )
+          }
+        ]}
+      />
 
       {/* Main Content */}
       <div className="flex-1 w-full overflow-x-hidden p-4 sm:p-6 md:p-8 max-w-7xl">
         
-        {/* Header matching Figma Image 4 + Sprint 4 Automations & Bell */}
+        {/* Header matching Figma Image 4 + Sprint 4/5 Navigation & Automations */}
         <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
           <div>
-            <h1 className="text-2xl sm:text-[28px] font-extrabold text-[#111827] tracking-tight">
-              Project Manager Portal
-            </h1>
+            <div className="flex items-center gap-2.5">
+              <h1 className="text-2xl sm:text-[28px] font-extrabold text-[#111827] tracking-tight">
+                {activeTab === 'availability'
+                  ? 'Translator Availability'
+                  : activeTab === 'performance'
+                    ? 'Translator Mistakes Overview'
+                    : activeTab === 'billing'
+                      ? 'Billing & Invoicing Export'
+                      : (userProfile?.role === 'Department Manager' ? 'Department & Project Portal' : 'Project Manager Portal')}
+              </h1>
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 uppercase tracking-wider">
+                {userProfile?.role || 'Project Manager'}
+              </span>
+            </div>
             <p className="text-xs sm:text-sm text-slate-500 mt-1">
-              Automated status synchronization, velocity calculations, and editorial watchlist.
+              {activeTab === 'availability'
+                ? 'Aggregated active project hours and calendar capacity matrix per translator.'
+                : activeTab === 'performance'
+                  ? 'Historical translator mistake frequency and coaching priority overview.'
+                  : activeTab === 'billing'
+                    ? 'Export client-project billable hours and external invoice payloads.'
+                    : 'Automated status synchronization, pinned priority watchlist, and predictive delay detection.'}
             </p>
           </div>
 
           <div className="flex items-center gap-3 self-start sm:self-auto">
+            {/* Story #16 One-Click Task Transfer Quick Action */}
+            <button
+              type="button"
+              onClick={() => setTransferWizard({ isOpen: true, fromTranslatorId: '' })}
+              className="px-3.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 font-bold text-xs flex items-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
+            >
+              <span>⇄</span>
+              <span>Transfer Tasks</span>
+            </button>
+
             {/* Story #10 Automated Notification Bell */}
             <NotificationBell onRefreshData={fetchProjects} />
 
@@ -505,7 +618,6 @@ export default function Dashboard({ userProfile, onLogout }) {
               onClick={handleRunAutomations}
               disabled={isTriggeringAutomations}
               className="px-3.5 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 font-bold text-xs flex items-center gap-2 shadow-2xs transition-colors cursor-pointer"
-              title="Run end-of-day missing log check and recalculate velocity health for all projects"
             >
               <span className={isTriggeringAutomations ? 'animate-spin' : ''}>⚡</span>
               <span>{isTriggeringAutomations ? 'Running Automations...' : 'Run Automations'}</span>
@@ -527,6 +639,113 @@ export default function Dashboard({ userProfile, onLogout }) {
             >
               ✕
             </button>
+          </div>
+        )}
+
+        {activeTab === 'availability' && (
+          <TranslatorAvailabilityView
+            onAssignToTranslator={(translatorId) => {
+              setFormData(prev => ({ ...prev, primaryTranslatorId: String(translatorId) }));
+              setIsModalOpen(true);
+            }}
+          />
+        )}
+
+        {activeTab === 'performance' && (
+          <TranslatorPerformanceView
+            onTransferTranslator={(tr) =>
+              setTransferWizard({ isOpen: true, fromTranslatorId: tr.translatorId })
+            }
+          />
+        )}
+
+        {activeTab === 'billing' && <BillingExportView />}
+
+        {activeTab === 'watchlist' && (
+          <>
+        {/* Story #15: Predictive Delay Detection Banner (Week-over-Week Rising Expected Hours, 60%-80% Threshold) */}
+        {delayDetection.risingCount > 0 && (
+          <div className="mb-6 rounded-2xl border border-amber-200 bg-amber-50/70 shadow-2xs overflow-hidden">
+            <div className="px-4 py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <span className="w-8 h-8 rounded-xl bg-amber-500 text-white font-black text-sm flex items-center justify-center shrink-0">
+                  ⚠
+                </span>
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-extrabold text-amber-950">
+                      Predictive Delay Alert: {delayDetection.risingCount} Activity(s) with Rising Expected Hours
+                    </span>
+                    {delayDetection.warningBandCount > 0 && (
+                      <span className="px-2 py-0.5 rounded-full bg-amber-200/80 text-amber-900 text-[10px] font-extrabold">
+                        {delayDetection.warningBandCount} in 60%-80% Threshold
+                      </span>
+                    )}
+                    {delayDetection.criticalBandCount > 0 && (
+                      <span className="px-2 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-extrabold">
+                        {delayDetection.criticalBandCount} Critical (&gt;80%)
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-amber-800 mt-0.5">
+                    Week-over-week expected total hours are increasing. Review or transfer open tasks before deadlines slip.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsDelayBannerExpanded((p) => !p)}
+                className="px-3 py-1.5 rounded-xl bg-white border border-amber-300 text-amber-900 text-xs font-bold hover:bg-amber-100 transition-colors cursor-pointer self-start sm:self-auto"
+              >
+                {isDelayBannerExpanded ? 'Hide Details' : 'Inspect Flagged Activities'}
+              </button>
+            </div>
+
+            {isDelayBannerExpanded && (
+              <div className="border-t border-amber-200 bg-white divide-y divide-slate-100">
+                {delayDetection.activities.slice(0, 6).map((item) => (
+                  <div
+                    key={item.activityId}
+                    className="px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-bold text-slate-900">
+                          #{item.projectNumber} {item.projectName}
+                        </span>
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                            item.severity === 'Critical'
+                              ? 'bg-red-100 text-red-700'
+                              : item.severity === 'Warning'
+                                ? 'bg-amber-100 text-amber-800'
+                                : 'bg-blue-100 text-blue-700'
+                          }`}
+                        >
+                          {item.thresholdBand}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-slate-500 mt-0.5">
+                        {item.activityName} &bull; Translator: <strong>{item.translatorInitials}</strong> &bull;
+                        Expected: <strong>{item.previousExpectedHours}h &rarr; {item.currentExpectedHours}h</strong>{' '}
+                        <span className="text-red-600 font-bold">
+                          (+{item.deltaHours}h / +{item.weekOverWeekGrowthPct}% WoW)
+                        </span>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setTransferWizard({ isOpen: true, fromTranslatorId: item.translatorId })
+                      }
+                      className="px-3 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-[11px] font-bold transition-colors cursor-pointer shrink-0"
+                    >
+                      ⇄ Transfer {item.translatorInitials}&apos;s Tasks
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
 
@@ -692,6 +911,86 @@ export default function Dashboard({ userProfile, onLogout }) {
           )}
         </div>
 
+        {/* Pinned Priority Projects Strip (Integrated directly on Watchlist page) */}
+        <div className="bg-white rounded-2xl border border-amber-200/90 shadow-2xs overflow-hidden mb-6">
+          <div className="px-4 sm:px-5 py-3.5 bg-amber-50/50 border-b border-amber-100 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <span className="text-sm">📌</span>
+              <h2 className="text-xs sm:text-sm font-extrabold text-slate-900">
+                Pinned Priority Projects ({pinnedCount})
+              </h2>
+            </div>
+            <span className="text-[11px] text-slate-500">
+              Pin or unpin projects using the pin button in the table below
+            </span>
+          </div>
+
+          {pinnedCount === 0 ? (
+            <div className="px-5 py-4 text-xs text-slate-400">
+              No projects pinned yet. Click ☆ next to any project in the watchlist below to keep it highlighted here.
+            </div>
+          ) : (
+            <div className="divide-y divide-slate-100">
+              {projects
+                .filter((p) => p.pinned)
+                .map((proj) => (
+                  <div
+                    key={proj.projectId}
+                    className="px-4 sm:px-5 py-3 flex flex-col md:flex-row md:items-center md:justify-between gap-2 hover:bg-amber-50/20 transition-colors text-xs"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <button
+                        type="button"
+                        onClick={() => handleTogglePin(proj)}
+                        aria-label="Unpin project"
+                        className="w-6 h-6 rounded-lg bg-amber-100 border border-amber-300 text-amber-800 flex items-center justify-center text-xs shrink-0 cursor-pointer hover:bg-amber-200 transition-colors"
+                      >
+                        📌
+                      </button>
+                      <span className="font-bold text-indigo-600 shrink-0">#{proj.id}</span>
+                      <span className="font-bold text-slate-900 truncate">{proj.name}</span>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
+                          proj.healthStatus === 'Delayed'
+                            ? 'bg-red-100 text-red-700'
+                            : proj.healthStatus === 'At Risk'
+                              ? 'bg-amber-100 text-amber-800'
+                              : proj.healthStatus === 'Completed'
+                                ? 'bg-emerald-100 text-emerald-700'
+                                : 'bg-indigo-50 text-indigo-700'
+                        }`}
+                      >
+                        {proj.healthStatus || 'On Track'}
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-600 shrink-0">
+                      <span>
+                        TR: <strong className="text-slate-800">{proj.translator}</strong>
+                      </span>
+                      <span>
+                        CE: <strong className="text-slate-800">{proj.chiefEditor || 'DD'}</strong>
+                      </span>
+                      <span>
+                        Progress:{' '}
+                        <strong className="text-slate-900">
+                          {parseFloat(proj.effectiveProgress ?? proj.progress ?? 0).toFixed(0)}%
+                        </strong>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => openReassignModal(proj)}
+                        className="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold border border-indigo-200 transition-colors cursor-pointer"
+                      >
+                        Reassign CE
+                      </button>
+                    </div>
+                  </div>
+                ))}
+            </div>
+          )}
+        </div>
+
         {/* Project Watchlist Card */}
         <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden mb-8">
           <div className="p-4 sm:p-5 border-b border-slate-100 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -737,6 +1036,7 @@ export default function Dashboard({ userProfile, onLogout }) {
                 className="border border-slate-200 rounded-xl px-3 py-1.5 text-xs text-slate-600 bg-white outline-none font-semibold"
               >
                 <option value="All">Filter: All ({projects.length})</option>
+                <option value="Pinned">📌 Pinned Only ({pinnedCount})</option>
                 <option value="On Track">🟢 On Track ({onTrackCount})</option>
                 <option value="At Risk">🟡 At Risk ({atRiskCount})</option>
                 <option value="Delayed">🔴 Delayed ({delayedCount})</option>
@@ -788,8 +1088,37 @@ export default function Dashboard({ userProfile, onLogout }) {
                       <tr key={project.projectId || idx} className="hover:bg-slate-50/70 transition-colors">
                         <td className="py-3.5 px-3.5">
                           <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => handleTogglePin(project)}
+                              aria-label={project.pinned ? 'Unpin project' : 'Pin project'}
+                              className={`w-6 h-6 rounded-lg flex items-center justify-center text-xs transition-colors shrink-0 cursor-pointer border ${
+                                project.pinned
+                                  ? 'bg-amber-100 border-amber-300 text-amber-800'
+                                  : 'bg-slate-50 border-slate-200 text-slate-400 hover:text-amber-600 hover:border-amber-200'
+                              }`}
+                            >
+                              {project.pinned ? '📌' : '☆'}
+                            </button>
                             <span className="text-xs font-bold text-indigo-600">#{project.id}</span>
                             <span className="text-sm font-bold text-slate-900">{project.name}</span>
+                            {(() => {
+                              const delayFlag = delayDetection.activities.find(
+                                (d) => d.projectId === project.projectId && d.isRising
+                              );
+                              if (!delayFlag) return null;
+                              return (
+                                <span
+                                  className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold shrink-0 ${
+                                    delayFlag.severity === 'Critical'
+                                      ? 'bg-red-100 text-red-700 border border-red-200'
+                                      : 'bg-amber-100 text-amber-800 border border-amber-200'
+                                  }`}
+                                >
+                                  📈 +{delayFlag.deltaHours}h ({delayFlag.thresholdBand})
+                                </span>
+                              );
+                            })()}
                           </div>
                         </td>
 
@@ -805,7 +1134,6 @@ export default function Dashboard({ userProfile, onLogout }) {
                             {project.secondaryChiefEditor && (
                               <span
                                 className="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 text-xs font-bold border border-indigo-200"
-                                title={project.reassignmentNote || 'Temporary Secondary Editor'}
                               >
                                 + {project.secondaryChiefEditor} (Temp)
                               </span>
@@ -818,7 +1146,7 @@ export default function Dashboard({ userProfile, onLogout }) {
                             <div className="flex items-center justify-between text-xs font-bold text-slate-800">
                               <span>{effectiveProgress.toFixed(0)}%</span>
                               {setback > 0 && (
-                                <span className="text-[10px] text-amber-700 font-bold" title="Rework setback from review rejection">
+                                <span className="text-[10px] text-amber-700 font-bold">
                                   +{setback.toFixed(0)}% Setback
                                 </span>
                               )}
@@ -837,7 +1165,6 @@ export default function Dashboard({ userProfile, onLogout }) {
                                     width: `${Math.min(100 - effectiveProgress, setback)}%`,
                                     backgroundImage: 'repeating-linear-gradient(45deg, transparent, transparent 3px, rgba(0,0,0,0.15) 3px, rgba(0,0,0,0.15) 6px)'
                                   }}
-                                  title={`Correction setback: ${setback}%`}
                                 />
                               )}
                             </div>
@@ -894,7 +1221,7 @@ export default function Dashboard({ userProfile, onLogout }) {
                 onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
                 disabled={currentPage === 1}
                 className="w-8 h-8 rounded-lg border border-slate-200 bg-white text-slate-600 disabled:opacity-30 disabled:cursor-not-allowed hover:bg-slate-50 flex items-center justify-center text-xs font-bold transition-colors"
-                title="Previous page"
+                aria-label="Previous page"
               >
                 &lt;
               </button>
@@ -935,13 +1262,15 @@ export default function Dashboard({ userProfile, onLogout }) {
                 onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
                 disabled={currentPage === totalPages}
                 className="w-8 h-8 rounded-lg border border-slate-200 bg-white text-slate-600 disabled:opacity-30 disabled:cursor-not-allowed hover:bg-slate-50 flex items-center justify-center text-xs font-bold transition-colors"
-                title="Next page"
+                aria-label="Next page"
               >
                 &gt;
               </button>
             </div>
           </div>
         </div>
+          </>
+        )}
 
       </div>
 
@@ -1332,6 +1661,18 @@ export default function Dashboard({ userProfile, onLogout }) {
           </div>
         </div>
       )}
+
+      {/* Story #16: One-Click Task Transfer Wizard */}
+      <TaskTransferWizardModal
+        isOpen={transferWizard.isOpen}
+        onClose={() => setTransferWizard({ isOpen: false, fromTranslatorId: '' })}
+        translators={translatorsList}
+        initialFromTranslatorId={transferWizard.fromTranslatorId}
+        onTransferSuccess={() => {
+          fetchProjects();
+          fetchDelayDetection();
+        }}
+      />
     </div>
   );
 }

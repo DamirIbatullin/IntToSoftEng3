@@ -34,7 +34,9 @@ export default function App() {
           setUserProfile({
             id: data.id,
             initials: data.initials,
-            role: data.role
+            role: data.role,
+            fullName: data.fullName,
+            occupation: data.occupation
           });
           setIsAuthenticated(true);
           setIsVerifyingSession(false);

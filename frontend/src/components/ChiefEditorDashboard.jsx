@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import NotificationBell from './NotificationBell';
+import Sidebar from './Sidebar';
 
 export default function ChiefEditorDashboard({ userProfile, onLogout }) {
   const [projects, setProjects] = useState([]);
@@ -452,34 +453,25 @@ export default function ChiefEditorDashboard({ userProfile, onLogout }) {
   return (
     <div className="flex min-h-screen bg-[#f8fafc] font-sans text-slate-800">
       
-      {/* Figma Dark Sidebar */}
-      <aside className="w-16 md:w-20 bg-[#111827] flex flex-col items-center py-6 shadow-xl z-20 shrink-0 relative">
-        <button 
-          className="bg-[#1f2937] hover:bg-[#374151] p-2.5 rounded-xl text-white mb-8 transition-colors"
-          title="Menu"
-          aria-label="Navigation Menu"
-        >
-          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 6h16M4 12h16M4 18h16" />
-          </svg>
-        </button>
-
-        {/* User Initials Avatar */}
-        <div className="w-10 h-10 rounded-xl bg-purple-500/20 text-purple-300 border border-purple-400/30 flex items-center justify-center font-bold text-xs">
-          {userProfile?.initials || 'CE'}
-        </div>
-
-        {/* Logout at bottom */}
-        <button 
-          onClick={onLogout} 
-          title="Sign Out"
-          className="text-slate-400 hover:text-red-400 p-2.5 rounded-xl hover:bg-slate-800 transition-colors absolute bottom-6"
-        >
-          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
-          </svg>
-        </button>
-      </aside>
+      <Sidebar
+        userProfile={userProfile}
+        onLogout={onLogout}
+        accentColor="purple"
+        activeId="queue"
+        onSelectNav={() => {}}
+        navItems={[
+          {
+            id: 'queue',
+            label: 'Editorial Review Queue',
+            badge: projects.filter((p) => p.status === 'In Review').length,
+            icon: (
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
+              </svg>
+            )
+          }
+        ]}
+      />
 
       {/* Main Content */}
       <div className="flex-1 w-full overflow-x-hidden p-4 sm:p-6 md:p-8 max-w-7xl">
@@ -678,7 +670,7 @@ export default function ChiefEditorDashboard({ userProfile, onLogout }) {
                         </td>
 
                         <td className="py-4 px-5 text-xs text-slate-500 font-semibold whitespace-nowrap">
-                          <span className="inline-flex items-center gap-1.5" title={project.attachmentName || ''}>
+                          <span className="inline-flex items-center gap-1.5">
                             {isDocx ? (
                               <>
                                 <svg className="w-4 h-4 text-indigo-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -724,7 +716,7 @@ export default function ChiefEditorDashboard({ userProfile, onLogout }) {
                 onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
                 disabled={currentPage === 1}
                 className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 disabled:opacity-30 disabled:cursor-not-allowed hover:bg-slate-50 flex items-center justify-center text-xs font-bold transition-colors"
-                title="Previous page"
+                aria-label="Previous page"
               >
                 Previous
               </button>
@@ -747,7 +739,7 @@ export default function ChiefEditorDashboard({ userProfile, onLogout }) {
                 onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
                 disabled={currentPage === totalPages}
                 className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 disabled:opacity-30 disabled:cursor-not-allowed hover:bg-slate-50 flex items-center justify-center text-xs font-bold transition-colors"
-                title="Next page"
+                aria-label="Next page"
               >
                 Next
               </button>
@@ -1050,7 +1042,7 @@ export default function ChiefEditorDashboard({ userProfile, onLogout }) {
                               type="button"
                               onClick={() => handleDeleteDefect(def.id)}
                               className="p-1 text-slate-400 hover:text-red-600 rounded"
-                              title="Delete defect"
+                              aria-label="Delete defect"
                             >
                               ✕
                             </button>

@@ -312,5 +312,39 @@ namespace EasyLang.Controllers
                 missingEntries = summary
             });
         }
+
+        // =========================================================================
+        // STORY #15: Predictive Delay Detection (Week-over-Week Expected Hours)
+        // =========================================================================
+        [HttpGet("delay-detection")]
+        public async Task<IActionResult> GetDelayDetection([FromQuery] bool risingOnly = false)
+        {
+            var items = await _automationsService.DetectWeeklyExpectedHoursDelaysAsync(generateAlerts: false);
+            var filtered = risingOnly ? items.Where(i => i.IsRising).ToList() : items;
+
+            return Ok(new
+            {
+                totalAnalyzed = items.Count,
+                risingCount = items.Count(i => i.IsRising),
+                warningBandCount = items.Count(i => i.ThresholdBand == "Warning (60%-80%)"),
+                criticalBandCount = items.Count(i => i.ThresholdBand == "Critical (>80%)"),
+                activities = filtered
+            });
+        }
+
+        [HttpPost("trigger-delay-detection")]
+        public async Task<IActionResult> TriggerDelayDetection()
+        {
+            var items = await _automationsService.DetectWeeklyExpectedHoursDelaysAsync(generateAlerts: true);
+            int flagged = items.Count(i => i.IsRising && (i.Severity == "Warning" || i.Severity == "Critical"));
+            return Ok(new
+            {
+                message = $"Delay detection completed: {items.Count(i => i.IsRising)} activity(s) with rising expected hours ({flagged} in 60%-80% or >80% risk threshold).",
+                totalAnalyzed = items.Count,
+                risingCount = items.Count(i => i.IsRising),
+                flaggedCount = flagged,
+                executedAt = DateTime.UtcNow
+            });
+        }
     }
 }

@@ -35,8 +35,11 @@ namespace EasyLang.Services
                         _logger.LogInformation("Background Automation Worker: Synchronizing project health statuses and velocity (Story #11)...");
                         int projectsSynced = await automations.SynchronizeAllProjectStatusesAsync();
 
-                        _logger.LogInformation("Background Automation Worker cycle complete. Alerts: {Alerts}, Projects Synced: {Projects}",
-                            alertsCreated, projectsSynced);
+                        _logger.LogInformation("Background Automation Worker: Running week-over-week delay detection (Story #15)...");
+                        var delayItems = await automations.DetectWeeklyExpectedHoursDelaysAsync(generateAlerts: true);
+
+                        _logger.LogInformation("Background Automation Worker cycle complete. Alerts: {Alerts}, Projects Synced: {Projects}, Rising Delays: {Delays}",
+                            alertsCreated, projectsSynced, delayItems.Count(d => d.IsRising));
                     }
                 }
                 catch (Exception ex)

@@ -32,6 +32,51 @@ namespace EasyLang.Controllers
         public string? ReassignmentNote { get; set; }
     }
 
+    public class PinProjectDto
+    {
+        public bool? Pinned { get; set; }
+    }
+
+    public class ProjectWatchlistItemDto
+    {
+        public int projectId { get; set; }
+        public int activityId { get; set; }
+        public long id { get; set; }
+        public string name { get; set; } = string.Empty;
+        public string translator { get; set; } = "Unassigned";
+        public int translatorId { get; set; }
+        public int chiefEditorId { get; set; }
+        public string chiefEditor { get; set; } = "DD";
+        public int? secondaryChiefEditorId { get; set; }
+        public string? secondaryChiefEditor { get; set; }
+        public string? reassignmentNote { get; set; }
+        public string? reassignedAt { get; set; }
+        public string? complexity { get; set; }
+        public decimal? reviewHours { get; set; }
+        public decimal plannedHours { get; set; }
+        public decimal? remainingHoursEstimate { get; set; }
+        public decimal progress { get; set; }
+        public decimal effectiveProgress { get; set; }
+        public decimal correctionSetbackPercentage { get; set; }
+        public decimal remainingPercentage { get; set; }
+        public int logsCount { get; set; }
+        public string status { get; set; } = "Pending Start";
+        public string healthStatus { get; set; } = "On Track";
+        public decimal calculatedVelocity { get; set; }
+        public decimal requiredVelocity { get; set; }
+        public int projectedDelayDays { get; set; }
+        public string? slaWarning { get; set; }
+        public string? attachmentName { get; set; }
+        public string? attachmentType { get; set; }
+        public string? lastSubmittedAt { get; set; }
+        public int defectsCount { get; set; }
+        public int openDefectsCount { get; set; }
+        public string? createdAt { get; set; }
+        public string? dueDate { get; set; }
+        public bool pinned { get; set; }
+        public string? pinnedAt { get; set; }
+    }
+
     [ApiController]
     [Route("api/[controller]")]
     public class ProjectsController : ControllerBase
@@ -118,10 +163,19 @@ namespace EasyLang.Controllers
             return Ok(new { message = "Project created successfully", projectId = project.Id, activityId = activity.Id });
         }
 
-        [HttpGet]
-        public async Task<IActionResult> GetProjects()
+        private async Task<List<ProjectWatchlistItemDto>> BuildEnrichedProjectsAsync(bool? pinnedOnly = null)
         {
-            var rawProjects = await _context.Projects.OrderBy(p => p.ProjectNumber).ToListAsync();
+            var projectsQuery = _context.Projects.AsQueryable();
+            if (pinnedOnly == true)
+            {
+                projectsQuery = projectsQuery.Where(p => p.Pinned);
+            }
+
+            var rawProjects = await projectsQuery
+                .OrderByDescending(p => p.Pinned)
+                .ThenBy(p => p.ProjectNumber)
+                .ToListAsync();
+
             var projectIds = rawProjects.Select(p => p.Id).ToList();
 
             var activities = await _context.Activities
@@ -204,7 +258,7 @@ namespace EasyLang.Controllers
                 .GroupBy(e => e.Id)
                 .ToDictionary(g => g.Key, g => g.First().Initials);
 
-            var result = rawProjects.Select(p =>
+            return rawProjects.Select(p =>
             {
                 primaryActivities.TryGetValue(p.Id, out var act);
                 string translatorName = "Unassigned";
@@ -314,7 +368,7 @@ namespace EasyLang.Controllers
                         : (setback > 0 ? $"Correction setback (+{setback:F1}% rework)" : "Velocity below target");
                 }
 
-                return new
+                return new ProjectWatchlistItemDto
                 {
                     projectId = p.Id,
                     activityId = act?.Id ?? 0,
@@ -349,11 +403,94 @@ namespace EasyLang.Controllers
                     defectsCount = defSum?.TotalDefects ?? 0,
                     openDefectsCount = defSum?.OpenDefects ?? 0,
                     createdAt = p.CreatedAt.HasValue ? p.CreatedAt.Value.ToString("yyyy-MM-dd") : null,
-                    dueDate = effectiveDueDate.HasValue ? effectiveDueDate.Value.ToString("yyyy-MM-dd") : null
+                    dueDate = effectiveDueDate.HasValue ? effectiveDueDate.Value.ToString("yyyy-MM-dd") : null,
+                    pinned = p.Pinned,
+                    pinnedAt = p.PinnedAt.HasValue ? p.PinnedAt.Value.ToString("yyyy-MM-dd HH:mm") : null
                 };
             }).ToList();
+        }
 
+        [HttpGet]
+        public async Task<IActionResult> GetProjects([FromQuery] bool? pinnedOnly = null)
+        {
+            var result = await BuildEnrichedProjectsAsync(pinnedOnly);
             return Ok(result);
+        }
+
+        // =========================================================================
+        // STORY #14: Pin High-Priority Projects & Executive Watchlist
+        // =========================================================================
+        [Microsoft.AspNetCore.Authorization.Authorize]
+        [HttpGet("executive-watchlist")]
+        public async Task<IActionResult> GetExecutiveWatchlist()
+        {
+            var userRole = User.FindFirst(ClaimTypes.Role)?.Value;
+            if (userRole == "Translator")
+            {
+                return Forbid();
+            }
+
+            var pinnedProjects = await BuildEnrichedProjectsAsync(pinnedOnly: true);
+
+            decimal avgProgress = pinnedProjects.Count > 0
+                ? Math.Round(pinnedProjects.Average(p => p.effectiveProgress), 1)
+                : 0m;
+            decimal totalRemainingHours = Math.Round(pinnedProjects.Sum(p => p.remainingHoursEstimate ?? 0m), 1);
+            int delayedCount = pinnedProjects.Count(p => p.healthStatus == "Delayed");
+            int atRiskCount = pinnedProjects.Count(p => p.healthStatus == "At Risk");
+            int onTrackCount = pinnedProjects.Count(p => p.healthStatus == "On Track" || p.healthStatus == "Completed");
+            int totalOpenDefects = pinnedProjects.Sum(p => p.openDefectsCount);
+
+            return Ok(new
+            {
+                summary = new
+                {
+                    totalPinned = pinnedProjects.Count,
+                    delayedCount,
+                    atRiskCount,
+                    onTrackCount,
+                    averageProgress = avgProgress,
+                    totalRemainingHours,
+                    totalOpenDefects
+                },
+                projects = pinnedProjects
+            });
+        }
+
+        [Microsoft.AspNetCore.Authorization.Authorize]
+        [HttpPatch("{id}/pin")]
+        [HttpPut("{id}/pin")]
+        public async Task<IActionResult> TogglePinProject(int id, [FromBody] PinProjectDto? dto = null)
+        {
+            var userRole = User.FindFirst(ClaimTypes.Role)?.Value;
+            if (userRole != "Project Manager" && userRole != "Department Manager" && userRole != "Manager" && userRole != "Admin")
+            {
+                return Forbid();
+            }
+
+            var project = await _context.Projects.FindAsync(id);
+            if (project == null)
+            {
+                return NotFound(new { error = "Project not found" });
+            }
+
+            bool targetState = dto?.Pinned ?? !project.Pinned;
+            project.Pinned = targetState;
+            project.PinnedAt = targetState ? DateTime.UtcNow : null;
+
+            await _context.SaveChangesAsync();
+
+            return Ok(new
+            {
+                projectId = project.Id,
+                projectNumber = project.ProjectNumber,
+                name = project.Name,
+                pinned = project.Pinned,
+                pinnedAt = project.PinnedAt.HasValue ? project.PinnedAt.Value.ToString("yyyy-MM-dd HH:mm") : null,
+                message = project.Pinned
+                    ? $"Project #{project.ProjectNumber} ({project.Name}) pinned to Executive Watchlist."
+                    : $"Project #{project.ProjectNumber} ({project.Name}) unpinned from Executive Watchlist."
+            });
         }
 
         [Microsoft.AspNetCore.Authorization.Authorize]

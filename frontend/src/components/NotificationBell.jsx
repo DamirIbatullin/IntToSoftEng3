@@ -114,7 +114,7 @@ export default function NotificationBell({ onOpenDailyLog, onOpenProjectDetail, 
           setIsOpen(!isOpen);
           if (!isOpen) fetchAlerts();
         }}
-        title="Automated Notifications & Alerts"
+        aria-label="Automated Notifications & Alerts"
         className="relative p-2 rounded-xl text-slate-500 hover:text-indigo-600 hover:bg-slate-100 transition-colors cursor-pointer"
       >
         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -303,7 +303,7 @@ export default function NotificationBell({ onOpenDailyLog, onOpenProjectDetail, 
                         type="button"
                         onClick={(e) => handleDismiss(e, alert.id)}
                         className="text-slate-300 hover:text-slate-500 p-0.5 shrink-0 cursor-pointer"
-                        title="Dismiss"
+                        aria-label="Dismiss"
                       >
                         ✕
                       </button>

@@ -643,7 +643,6 @@ export default function TranslatorProjectDetail({ activity, onBack, onRefreshAct
             <div
               className="bg-indigo-600 h-full transition-all duration-300"
               style={{ width: `${Math.min(100, effectiveProgress)}%` }}
-              title={`Effective Progress: ${effectiveProgress.toFixed(1)}%`}
             />
             {correctionSetback > 0 && (
               <div
@@ -652,7 +651,6 @@ export default function TranslatorProjectDetail({ activity, onBack, onRefreshAct
                   width: `${Math.min(100 - effectiveProgress, correctionSetback)}%`,
                   backgroundImage: 'repeating-linear-gradient(45deg, transparent, transparent 6px, rgba(0,0,0,0.15) 6px, rgba(0,0,0,0.15) 12px)'
                 }}
-                title={`Correction Setback: ${correctionSetback.toFixed(1)}%`}
               />
             )}
           </div>
@@ -695,7 +693,6 @@ export default function TranslatorProjectDetail({ activity, onBack, onRefreshAct
           type="button"
           onClick={() => handleOpenEstimateModal(false)}
           disabled={!canAddRemainingWork}
-          title={!canAddRemainingWork ? 'Activity is 100% completed. Remaining work can only be added if a Chief Editor logs a mistake and sends it back.' : ''}
           className="px-5 py-2.5 bg-indigo-50 hover:bg-indigo-100 text-[#4f46e5] text-xs font-bold rounded-xl transition-colors border border-indigo-100 disabled:opacity-50 disabled:cursor-not-allowed"
         >
           Update estimate

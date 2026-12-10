@@ -19,6 +19,32 @@ namespace EasyLang.Services
         public string Message { get; set; } = string.Empty;
     }
 
+    public class DelayDetectionItem
+    {
+        public int ActivityId { get; set; }
+        public int ProjectId { get; set; }
+        public long ProjectNumber { get; set; }
+        public string ProjectName { get; set; } = string.Empty;
+        public string ActivityName { get; set; } = string.Empty;
+        public int TranslatorId { get; set; }
+        public string TranslatorInitials { get; set; } = string.Empty;
+        public string ActivityStatus { get; set; } = string.Empty;
+        public decimal PlannedHours { get; set; }
+        public decimal LoggedHours { get; set; }
+        public decimal CurrentRemainingHours { get; set; }
+        public decimal PreviousExpectedHours { get; set; }
+        public decimal CurrentExpectedHours { get; set; }
+        public decimal DeltaHours { get; set; }
+        public decimal WeekOverWeekGrowthPct { get; set; }
+        public decimal BudgetConsumedPct { get; set; }
+        public decimal RiskThresholdPct { get; set; }
+        public string ThresholdBand { get; set; } = "Stable";
+        public string Severity { get; set; } = "None";
+        public bool IsRising { get; set; }
+        public int WeeklyEstimationsCount { get; set; }
+        public string? DueDate { get; set; }
+    }
+
     public class AutomationsService
     {
         private readonly AppDbContext _context;
@@ -503,6 +529,203 @@ namespace EasyLang.Services
             }
 
             return true;
+        }
+
+        // =========================================================================
+        // STORY #15: Detect Project Delays (Week-over-Week Rising Expected Hours)
+        // Compares weekly expected totals (logged + remaining) and flags 60%-80% & >80% thresholds
+        // =========================================================================
+        public async Task<List<DelayDetectionItem>> DetectWeeklyExpectedHoursDelaysAsync(bool generateAlerts = false)
+        {
+            var activeActivities = await _context.Activities
+                .Where(a => a.Status != "Approved" && a.Status != "Completed")
+                .ToListAsync();
+
+            if (!activeActivities.Any()) return new List<DelayDetectionItem>();
+
+            var activityIds = activeActivities.Select(a => a.Id).ToList();
+            var projectIds = activeActivities.Select(a => a.ProjectId).Distinct().ToList();
+            var translatorIds = activeActivities.Select(a => a.TranslatorId).Distinct().ToList();
+
+            var projects = await _context.Projects
+                .Where(p => projectIds.Contains(p.Id))
+                .ToDictionaryAsync(p => p.Id, p => p);
+
+            var translators = await _context.Employees
+                .Where(e => translatorIds.Contains(e.Id))
+                .ToDictionaryAsync(e => e.Id, e => e.Initials);
+
+            var allEstimations = await _context.WeeklyEstimations
+                .Where(w => activityIds.Contains(w.ActivityId))
+                .OrderBy(w => w.SubmissionDate)
+                .ThenBy(w => w.CreatedAt)
+                .ToListAsync();
+
+            var allLogs = await _context.DailyWorkRecords
+                .Where(d => activityIds.Contains(d.ActivityId))
+                .OrderBy(d => d.LogDate)
+                .ToListAsync();
+
+            var todayUtcStart = DateTime.UtcNow.Date;
+            var existingDelayAlerts = generateAlerts
+                ? await _context.AlertNotifications
+                    .Where(a => a.AlertType == "RisingExpectedHours" && !a.IsDismissed && a.CreatedAt >= todayUtcStart)
+                    .ToListAsync()
+                : new List<AlertNotification>();
+
+            var results = new List<DelayDetectionItem>();
+            bool alertsAdded = false;
+
+            foreach (var activity in activeActivities)
+            {
+                if (!projects.TryGetValue(activity.ProjectId, out var project)) continue;
+                if (project.HealthStatus == "Completed") continue;
+
+                decimal plannedHours = activity.PlannedHours > 0 ? activity.PlannedHours : 28.0m;
+                var actLogs = allLogs.Where(l => l.ActivityId == activity.Id).ToList();
+                var actEstimations = allEstimations.Where(w => w.ActivityId == activity.Id).ToList();
+
+                decimal totalLoggedHours = Math.Round(actLogs.Sum(l => l.HoursSpent ?? 0m), 2);
+                decimal currentRemaining = activity.RemainingHoursEstimate
+                    ?? (actEstimations.LastOrDefault()?.RemainingHours ?? plannedHours);
+                decimal liveExpectedTotal = Math.Round(totalLoggedHours + currentRemaining, 2);
+
+                decimal previousExpected;
+                decimal currentExpected;
+
+                if (actEstimations.Count >= 2)
+                {
+                    var prevEst = actEstimations[actEstimations.Count - 2];
+                    var currEst = actEstimations[actEstimations.Count - 1];
+
+                    decimal prevLogged = actLogs
+                        .Where(l => l.LogDate <= prevEst.SubmissionDate)
+                        .Sum(l => l.HoursSpent ?? 0m);
+                    decimal currLogged = actLogs
+                        .Where(l => l.LogDate <= currEst.SubmissionDate)
+                        .Sum(l => l.HoursSpent ?? 0m);
+
+                    previousExpected = Math.Round(prevLogged + prevEst.RemainingHours, 2);
+                    currentExpected = Math.Round(Math.Max(currLogged + currEst.RemainingHours, liveExpectedTotal), 2);
+                }
+                else if (actEstimations.Count == 1)
+                {
+                    var onlyEst = actEstimations[0];
+                    decimal estLogged = actLogs
+                        .Where(l => l.LogDate <= onlyEst.SubmissionDate)
+                        .Sum(l => l.HoursSpent ?? 0m);
+                    previousExpected = plannedHours;
+                    currentExpected = Math.Round(Math.Max(estLogged + onlyEst.RemainingHours, liveExpectedTotal), 2);
+                }
+                else
+                {
+                    previousExpected = plannedHours;
+                    currentExpected = liveExpectedTotal;
+                }
+
+                decimal deltaHours = Math.Round(currentExpected - previousExpected, 2);
+                bool isRising = deltaHours > 0.01m;
+
+                decimal wowGrowthPct = previousExpected > 0
+                    ? Math.Round((deltaHours / previousExpected) * 100.0m, 1)
+                    : 0m;
+
+                decimal budgetConsumedPct = plannedHours > 0
+                    ? Math.Round((totalLoggedHours / plannedHours) * 100.0m, 1)
+                    : 0m;
+
+                decimal riskThresholdPct = isRising
+                    ? Math.Round(Math.Max(budgetConsumedPct, wowGrowthPct), 1)
+                    : 0m;
+
+                string thresholdBand;
+                string severity;
+                if (isRising && riskThresholdPct > 80.0m)
+                {
+                    thresholdBand = "Critical (>80%)";
+                    severity = "Critical";
+                }
+                else if (isRising && riskThresholdPct >= 60.0m)
+                {
+                    thresholdBand = "Warning (60%-80%)";
+                    severity = "Warning";
+                }
+                else if (isRising)
+                {
+                    thresholdBand = "Rising (<60%)";
+                    severity = "Info";
+                }
+                else
+                {
+                    thresholdBand = "Stable";
+                    severity = "None";
+                }
+
+                var item = new DelayDetectionItem
+                {
+                    ActivityId = activity.Id,
+                    ProjectId = project.Id,
+                    ProjectNumber = project.ProjectNumber,
+                    ProjectName = project.Name ?? $"Project #{project.Id}",
+                    ActivityName = activity.Name ?? "Translation Activity",
+                    TranslatorId = activity.TranslatorId,
+                    TranslatorInitials = translators.GetValueOrDefault(activity.TranslatorId, "TR"),
+                    ActivityStatus = activity.Status ?? "Pending Start",
+                    PlannedHours = plannedHours,
+                    LoggedHours = totalLoggedHours,
+                    CurrentRemainingHours = Math.Round(currentRemaining, 2),
+                    PreviousExpectedHours = previousExpected,
+                    CurrentExpectedHours = currentExpected,
+                    DeltaHours = deltaHours,
+                    WeekOverWeekGrowthPct = wowGrowthPct,
+                    BudgetConsumedPct = budgetConsumedPct,
+                    RiskThresholdPct = riskThresholdPct,
+                    ThresholdBand = thresholdBand,
+                    Severity = severity,
+                    IsRising = isRising,
+                    WeeklyEstimationsCount = actEstimations.Count,
+                    DueDate = project.DueDate?.ToString("yyyy-MM-dd")
+                };
+
+                results.Add(item);
+
+                if (generateAlerts && isRising && (severity == "Warning" || severity == "Critical") && project.ProjectManagerId > 0)
+                {
+                    bool exists = existingDelayAlerts.Any(a =>
+                        a.UserId == project.ProjectManagerId &&
+                        a.ActivityId == activity.Id);
+
+                    if (!exists)
+                    {
+                        var alert = new AlertNotification
+                        {
+                            UserId = project.ProjectManagerId,
+                            ProjectId = project.Id,
+                            ActivityId = activity.Id,
+                            AlertType = "RisingExpectedHours",
+                            Severity = severity,
+                            Title = $"Delay Risk ({thresholdBand}): {project.Name}",
+                            Message = $"Expected total hours for '{activity.Name}' ({item.TranslatorInitials}) rose from {previousExpected:F1}h to {currentExpected:F1}h (+{deltaHours:F1}h, +{wowGrowthPct:F1}% WoW; {riskThresholdPct:F1}% threshold).",
+                            IsDismissed = false,
+                            CreatedAt = DateTime.UtcNow
+                        };
+                        _context.AlertNotifications.Add(alert);
+                        existingDelayAlerts.Add(alert);
+                        alertsAdded = true;
+                    }
+                }
+            }
+
+            if (alertsAdded)
+            {
+                await _context.SaveChangesAsync();
+            }
+
+            return results
+                .OrderByDescending(r => r.IsRising)
+                .ThenByDescending(r => r.RiskThresholdPct)
+                .ThenByDescending(r => r.DeltaHours)
+                .ToList();
         }
     }
 }

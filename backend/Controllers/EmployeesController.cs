@@ -21,7 +21,8 @@ namespace EasyLang.Controllers
         {
             var translators = await _context.Employees
                 .Where(e => e.Role == "Translator")
-                .Select(e => new { e.Id, e.Initials })
+                .OrderBy(e => e.Id)
+                .Select(e => new { e.Id, e.Initials, e.FullName })
                 .ToListAsync();
 
             return Ok(translators);
@@ -33,18 +34,19 @@ namespace EasyLang.Controllers
             var editors = await _context.Employees
                 .Where(e => e.Role == "Chief Editor")
                 .OrderBy(e => e.Id)
-                .Select(e => new { e.Id, e.Initials, e.Role })
+                .Select(e => new { e.Id, e.Initials, e.Role, e.FullName })
                 .ToListAsync();
 
             var projects = await _context.Projects.ToListAsync();
 
             var displayNames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
             {
-                { "DD", "Dulat (Lead CE)" },
-                { "KS", "Kausar (Senior CE)" },
-                { "AS", "Assel (Associate CE)" },
-                { "AU", "Alsu (QA CE)" },
-                { "ER", "Elena (Relief CE)" }
+                { "DD", "Daniyar Dulat (Lead CE)" },
+                { "KS", "Kausar Serikova (Senior CE)" },
+                { "AS", "Assel Suleimenova (Associate CE)" },
+                { "AU", "Alsu Urazova (QA CE)" },
+                { "ER", "Elena Romanova (Relief CE)" },
+                { "MK2", "Murat Kenzhin (Chief Editor)" }
             };
 
             var enriched = editors.Select(e =>
@@ -58,13 +60,14 @@ namespace EasyLang.Controllers
 
                 string availability = totalCount == 0
                     ? "Free"
-                    : (totalCount <= 3 ? "Available" : (totalCount <= 8 ? "Moderate Load" : "Overloaded"));
+                    : (totalCount <= 3 ? "Available" : (totalCount <= 9 ? "Moderate Load" : "Overloaded"));
 
                 return new
                 {
                     id = e.Id,
                     initials = e.Initials,
-                    displayName = displayNames.TryGetValue(e.Initials, out var name) ? name : $"{e.Initials} (Chief Editor)",
+                    fullName = e.FullName ?? e.Initials,
+                    displayName = displayNames.TryGetValue(e.Initials, out var name) ? name : $"{e.FullName ?? e.Initials} (Chief Editor)",
                     role = e.Role,
                     primaryProjectsCount = primaryCount,
                     secondaryProjectsCount = secondaryCount,

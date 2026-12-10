@@ -446,7 +446,7 @@ export default function DailyLogModal({ activity, onClose, onLogSuccess }) {
                     <button
                       type="button"
                       onClick={() => handleDeleteLog(item.id)}
-                      title="Delete record"
+                      aria-label="Delete record"
                       className="text-slate-400 hover:text-red-500 p-1.5 rounded-lg hover:bg-red-50 transition-colors"
                     >
                       <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">

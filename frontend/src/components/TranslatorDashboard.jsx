@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import DailyLogModal from './DailyLogModal';
 import TranslatorProjectDetail from './TranslatorProjectDetail';
 import NotificationBell from './NotificationBell';
+import Sidebar from './Sidebar';
 
 export default function TranslatorDashboard({ userProfile, onLogout }) {
   const [activities, setActivities] = useState([]);
@@ -15,6 +16,8 @@ export default function TranslatorDashboard({ userProfile, onLogout }) {
   const [overheadCategory, setOverheadCategory] = useState('Lunch');
   const [overheadHours, setOverheadHours] = useState('0.0');
   const [overheadSuccess, setOverheadSuccess] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
+  const pageSize = 5;
   const searchTimeoutRef = useRef(null);
 
   // Ref to track currently selected activity ID synchronously (avoids stale closure bug when closing)
@@ -256,36 +259,25 @@ export default function TranslatorDashboard({ userProfile, onLogout }) {
   return (
     <div className="flex min-h-screen bg-[#f8fafc] font-sans text-slate-800">
       
-      {/* Figma Dark Left Sidebar */}
-      <aside className="w-16 md:w-20 bg-[#111827] flex flex-col items-center py-6 shadow-xl z-20 shrink-0 relative">
-        <button 
-          type="button"
-          onClick={handleCloseProjectDetail}
-          className="bg-[#1f2937] hover:bg-[#374151] p-2.5 rounded-xl text-white mb-8 transition-colors cursor-pointer"
-          title="Translator Workspace Home"
-          aria-label="Navigation Menu"
-        >
-          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 6h16M4 12h16M4 18h16" />
-          </svg>
-        </button>
-
-        {/* User Initials Avatar */}
-        <div className="w-10 h-10 rounded-xl bg-indigo-500/20 text-indigo-300 border border-indigo-400/30 flex items-center justify-center font-bold text-xs">
-          {userProfile?.initials || 'TR'}
-        </div>
-
-        {/* Logout at bottom */}
-        <button 
-          onClick={onLogout} 
-          title="Sign Out"
-          className="text-slate-400 hover:text-red-400 p-2.5 rounded-xl hover:bg-slate-800 transition-colors absolute bottom-6"
-        >
-          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
-          </svg>
-        </button>
-      </aside>
+      <Sidebar
+        userProfile={userProfile}
+        onLogout={onLogout}
+        accentColor="indigo"
+        activeId="workspace"
+        onSelectNav={handleCloseProjectDetail}
+        navItems={[
+          {
+            id: 'workspace',
+            label: 'Translator Workspace',
+            onClick: handleCloseProjectDetail,
+            icon: (
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
+              </svg>
+            )
+          }
+        ]}
+      />
 
       {/* Main Workspace Body */}
       <div className="flex-1 w-full overflow-x-hidden p-4 sm:p-6 md:p-8 max-w-7xl">
@@ -444,7 +436,6 @@ export default function TranslatorDashboard({ userProfile, onLogout }) {
                           <div 
                             className="bg-indigo-600 h-full transition-all duration-300"
                             style={{ width: `${Math.min(100, parseFloat(featuredActivity.effectiveProgress || featuredActivity.cumulativeProgress || 0))}%` }}
-                            title={`Effective Progress: ${(featuredActivity.effectiveProgress || featuredActivity.cumulativeProgress || 0)}%`}
                           />
                           {parseFloat(featuredActivity.correctionSetbackPercentage || 0) > 0 && (
                             <div
@@ -453,7 +444,6 @@ export default function TranslatorDashboard({ userProfile, onLogout }) {
                                 width: `${Math.min(100 - (featuredActivity.effectiveProgress || 0), parseFloat(featuredActivity.correctionSetbackPercentage))}%`,
                                 backgroundImage: 'repeating-linear-gradient(45deg, transparent, transparent 5px, rgba(0,0,0,0.15) 5px, rgba(0,0,0,0.15) 10px)'
                               }}
-                              title={`Correction Setback: ${featuredActivity.correctionSetbackPercentage}%`}
                             />
                           )}
                         </div>
@@ -615,18 +605,21 @@ export default function TranslatorDashboard({ userProfile, onLogout }) {
                   {searchQuery ? `No projects found matching "${searchQuery}"` : 'No translation projects currently assigned to your account.'}
                 </div>
               ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse">
+                <>
+                  <table className="w-full table-fixed text-left border-collapse">
                     <thead>
-                      <tr className="border-b border-slate-100 text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-                        <th className="py-3 px-5">Project</th>
-                        <th className="py-3 px-5 w-48">Progress</th>
-                        <th className="py-3 px-5 whitespace-nowrap">Status</th>
-                        <th className="py-3 px-5 text-right whitespace-nowrap">Next Action</th>
+                      <tr className="border-b border-slate-100 text-[11px] font-bold text-slate-400 uppercase tracking-wider bg-slate-50/50">
+                        <th className="py-3 px-4 w-[38%]">Project</th>
+                        <th className="py-3 px-3 w-[14%]">Hours</th>
+                        <th className="py-3 px-3 w-[18%]">Progress</th>
+                        <th className="py-3 px-3 w-[16%]">Status</th>
+                        <th className="py-3 px-4 w-[14%] text-right">Action</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                      {filteredActivities.map((act) => {
+                      {filteredActivities
+                        .slice((currentPage - 1) * pageSize, currentPage * pageSize)
+                        .map((act) => {
                         const baseProgress = parseFloat(act.cumulativeProgress || 0);
                         const setback = parseFloat(act.correctionSetbackPercentage || 0);
                         const effectiveProgress = parseFloat(act.effectiveProgress ?? Math.max(0, baseProgress - setback));
@@ -637,40 +630,42 @@ export default function TranslatorDashboard({ userProfile, onLogout }) {
 
                         return (
                           <tr key={act.activityId} className="hover:bg-slate-50/60 transition-colors">
-                            <td className="py-4 px-5">
-                              <div className="flex items-center gap-2">
-                                <p className="text-sm font-bold text-slate-900">{act.projectName}</p>
-                                {act.isMissingTodayLog && (
-                                  <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200" title="Missing progress log today">
-                                    ⚠️ Missing Today
+                            <td className="py-3.5 px-4 min-w-0">
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span className="text-xs font-bold text-indigo-600 shrink-0">
+                                  #{act.projectNumber}-{act.activityNumber}
+                                </span>
+                                <p className="text-sm font-bold text-slate-900 truncate">{act.projectName}</p>
+                              </div>
+                              <div className="flex items-center gap-2 mt-0.5 min-w-0">
+                                <span className="text-xs text-slate-400 truncate">
+                                  {act.activityName || 'Translation Activity'}
+                                </span>
+                                {setback > 0 && (
+                                  <span className="text-[10px] text-amber-700 font-bold shrink-0">
+                                    +{setback.toFixed(0)}% setback
                                   </span>
                                 )}
                               </div>
-                              <p className="text-xs text-slate-400 font-medium mt-0.5">
-                                ID {act.projectNumber}-{act.activityNumber} {act.activityName && `• ${act.activityName}`} &bull; <span className="text-slate-600 font-semibold">{remainingHrs}h remaining of {plannedTotal}h</span>
-                              </p>
-                              {setback > 0 && (
-                                <p className="text-[11px] text-amber-700 font-bold mt-1">
-                                  ⚠️ +{setback.toFixed(1)}% setback ({act.openDefectsCount || 1} defect(s))
-                                </p>
-                              )}
                             </td>
 
-                            <td className="py-4 px-5">
+                            <td className="py-3.5 px-3 text-xs">
+                              <div className="font-bold text-slate-900">{remainingHrs}h left</div>
+                              <div className="text-[11px] text-slate-400">of {plannedTotal}h</div>
+                            </td>
+
+                            <td className="py-3.5 px-3">
                               <div className="space-y-1">
                                 <div className="flex items-center justify-between text-xs font-bold text-slate-800">
-                                  <span>{effectiveProgress.toFixed(1)}%</span>
-                                  {setback > 0 && (
-                                    <span className="text-[10px] text-amber-700 font-semibold">
-                                      +{setback.toFixed(0)}% rework
-                                    </span>
+                                  <span>{effectiveProgress.toFixed(0)}%</span>
+                                  {act.isMissingTodayLog && (
+                                    <span className="text-[10px] text-amber-700 font-semibold">Log due</span>
                                   )}
                                 </div>
-                                <div className="w-full bg-slate-100 h-2.5 rounded-full overflow-hidden flex">
+                                <div className="w-full bg-slate-100 h-2 rounded-full overflow-hidden flex">
                                   <div 
                                     className={`h-full ${isCompleted ? 'bg-emerald-500' : 'bg-indigo-600'}`}
                                     style={{ width: `${Math.min(100, effectiveProgress)}%` }}
-                                    title={`Effective: ${effectiveProgress}%`}
                                   />
                                   {setback > 0 && (
                                     <div
@@ -679,35 +674,25 @@ export default function TranslatorDashboard({ userProfile, onLogout }) {
                                         width: `${Math.min(100 - effectiveProgress, setback)}%`,
                                         backgroundImage: 'repeating-linear-gradient(45deg, transparent, transparent 3px, rgba(0,0,0,0.15) 3px, rgba(0,0,0,0.15) 6px)'
                                       }}
-                                      title={`Correction setback: ${setback}%`}
                                     />
                                   )}
                                 </div>
                               </div>
                             </td>
 
-                            <td className="py-4 px-5 whitespace-nowrap">
-                              <div className="flex flex-col items-start gap-1">
-                                <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border whitespace-nowrap ${statusColor}`}>
-                                  {statusLabel}
-                                </span>
-                                {act.healthStatus && act.healthStatus !== 'On Track' && (
-                                  <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                                    act.healthStatus === 'Delayed' ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-800'
-                                  }`}>
-                                    SLA: {act.healthStatus}
-                                  </span>
-                                )}
-                              </div>
+                            <td className="py-3.5 px-3">
+                              <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold border ${statusColor}`}>
+                                {statusLabel}
+                              </span>
                             </td>
 
-                            <td className="py-4 px-5 text-right whitespace-nowrap">
+                            <td className="py-3.5 px-4 text-right">
                               <button
                                 type="button"
                                 onClick={() => handleOpenProjectDetail(act)}
-                                className="px-3.5 py-1.5 text-xs font-bold rounded-lg transition-colors border border-indigo-200 text-indigo-600 hover:bg-indigo-50 whitespace-nowrap cursor-pointer"
+                                className="px-3 py-1.5 text-xs font-bold rounded-lg transition-colors border border-indigo-200 text-indigo-600 hover:bg-indigo-50 cursor-pointer"
                               >
-                                View &amp; Log &rarr;
+                                Open &rarr;
                               </button>
                             </td>
                           </tr>
@@ -715,7 +700,37 @@ export default function TranslatorDashboard({ userProfile, onLogout }) {
                       })}
                     </tbody>
                   </table>
-                </div>
+
+                  {filteredActivities.length > pageSize && (
+                    <div className="px-4 py-3 border-t border-slate-100 flex items-center justify-between text-xs">
+                      <span className="text-slate-500 font-medium">
+                        Showing {(currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, filteredActivities.length)} of {filteredActivities.length}
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                          disabled={currentPage === 1}
+                          className="px-2.5 py-1 rounded-lg border border-slate-200 font-bold text-slate-600 disabled:opacity-30 hover:bg-slate-50 cursor-pointer"
+                        >
+                          Prev
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setCurrentPage((p) =>
+                              Math.min(Math.ceil(filteredActivities.length / pageSize), p + 1)
+                            )
+                          }
+                          disabled={currentPage >= Math.ceil(filteredActivities.length / pageSize)}
+                          className="px-2.5 py-1 rounded-lg border border-slate-200 font-bold text-slate-600 disabled:opacity-30 hover:bg-slate-50 cursor-pointer"
+                        >
+                          Next
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </>
               )}
             </div>
           </>

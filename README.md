@@ -102,4 +102,15 @@ You can log in directly using the 1-click test buttons on the login page or usin
   - Dynamic SLA risk status flags (`🟢 On Track`, `🟡 At Risk`, `🔴 Delayed`) and delay warning pills on the Project Manager Watchlist.
   - Automated project health KPI cards and quick filter tabs on the Manager Watchlist for instant tracking of bottlenecks and overdue milestones.
 
-**Check
+---
+
+## 📦 Sprint 5 (Iteration 5): Resource Schedules & Overviews
+* **Story #12 - Translator Availability Overview**:
+  - PM resource schedule endpoint (`GET /api/management/translator-availability`) aggregating active project remaining hours, weekly capacity utilization, and next free date per Translator.
+  - Interactive 14-day calendar availability matrix (`TranslatorAvailabilityView`) visualizing daily capacity load (`Free`, `Light`, `Optimal`, `Overloaded`, `Weekend`) with week navigation, day-cell project breakdowns, and 1-click activity assignment.
+* **Story #13 - View Translator Mistakes**:
+  - Aggregate PostgreSQL SQL queries (`GET /api/management/translator-mistakes`, `GET /api/management/translator-mistakes/{translatorId}`) tracking historical mistake counts, severity breakdowns, and top mistake categories per translator.
+  - Compact PM Mistakes Overview (`TranslatorPerformanceView`) highlighting translators flagged for coaching with severity filters and drill-down coaching reports.
+* **Story #14 - Pin High-Priority Projects**:
+  - Boolean `pinned` and `pinned_at` columns on the PostgreSQL `Project` table with toggle and filtered executive watchlist endpoints (`PATCH /api/projects/{id}/pin`, `GET /api/projects/executive-watchlist`, `GET /api/projects?pinnedOnly=true`).
+  - Executive Watchlist UI (`ExecutiveWatchlistView`) displaying pinned critical projects with executive KPI cards, SLA risk warnings, dual-layer progress tracking, and quick-pin controls.

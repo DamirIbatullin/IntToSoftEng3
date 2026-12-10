@@ -15,5 +15,6 @@ namespace EasyLang.Data
         public DbSet<WeeklyEstimation> WeeklyEstimations { get; set; }
         public DbSet<TranslationDefect> TranslationDefects { get; set; }
         public DbSet<AlertNotification> AlertNotifications { get; set; }
+        public DbSet<TaskTransferLog> TaskTransferLogs { get; set; }
     }
 }

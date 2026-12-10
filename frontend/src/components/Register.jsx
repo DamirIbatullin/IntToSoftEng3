@@ -120,6 +120,7 @@ export default function Register({ onRegisterSuccess, onSwitchToLogin }) {
             >
               <option value="Translator">Translator</option>
               <option value="Manager">Project Manager</option>
+              <option value="Department Manager">Department Manager</option>
               <option value="Chief Editor">Chief Editor</option>
             </select>
           </div>

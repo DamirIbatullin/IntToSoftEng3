@@ -64,5 +64,11 @@ namespace EasyLang.Models
 
         [Column("last_status_sync_at")]
         public DateTime? LastStatusSyncAt { get; set; }
+
+        [Column("pinned")]
+        public bool Pinned { get; set; } = false;
+
+        [Column("pinned_at")]
+        public DateTime? PinnedAt { get; set; }
     }
 }
