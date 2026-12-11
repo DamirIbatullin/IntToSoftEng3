@@ -3,6 +3,35 @@
 -- Requirements: ~80 Translators, 40 Open Projects, ~400 Activities
 -- =============================================================
 
+-- 0. Ensure Base Tables Exist (for fresh databases)
+CREATE TABLE IF NOT EXISTS "Employee" (
+    id INTEGER PRIMARY KEY,
+    initials VARCHAR(20) NOT NULL,
+    password VARCHAR(255) NOT NULL,
+    role VARCHAR(50) NOT NULL,
+    full_name VARCHAR(120),
+    occupation VARCHAR(120)
+);
+
+CREATE TABLE IF NOT EXISTS "Project" (
+    id SERIAL PRIMARY KEY,
+    project_number BIGINT NOT NULL,
+    name VARCHAR(100) NOT NULL,
+    project_manager_id INTEGER NOT NULL REFERENCES "Employee"(id),
+    chief_editor_id INTEGER REFERENCES "Employee"(id),
+    complexity_level VARCHAR(20),
+    review_hours NUMERIC(6, 2)
+);
+
+CREATE TABLE IF NOT EXISTS "Activity" (
+    id SERIAL PRIMARY KEY,
+    project_id INTEGER NOT NULL REFERENCES "Project"(id) ON DELETE CASCADE,
+    translator_id INTEGER NOT NULL REFERENCES "Employee"(id),
+    activity_number INTEGER NOT NULL,
+    name VARCHAR(100) NOT NULL,
+    planned_hours NUMERIC(6, 2) NOT NULL DEFAULT 0
+);
+
 -- 1. Ensure Table Structure for DailyWorkRecord, Project, Activity, and Sprint 3 tables exist
 ALTER TABLE "Project" ADD COLUMN IF NOT EXISTS created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP;
 ALTER TABLE "Project" ADD COLUMN IF NOT EXISTS due_date DATE;
@@ -1014,3 +1043,7 @@ FROM (VALUES
 ) AS v(act_id, error_category, severity, location_ref, comment, age_interval)
 INNER JOIN "Activity" a ON a.id = v.act_id
 WHERE EXISTS (SELECT 1 FROM "Employee" WHERE id = 3);
+
+-- 8. Sync SERIAL sequences after explicit ID inserts
+SELECT setval(pg_get_serial_sequence('"Project"', 'id'), COALESCE((SELECT MAX(id) FROM "Project"), 1));
+SELECT setval(pg_get_serial_sequence('"Activity"', 'id'), COALESCE((SELECT MAX(id) FROM "Activity"), 1));
