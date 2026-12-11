@@ -1,3 +1,4 @@
+import { API_URL } from '../config';
 import { useState, useEffect, useMemo } from 'react';
 
 export default function TranslatorAvailabilityView({ onAssignToTranslator }) {
@@ -32,7 +33,7 @@ export default function TranslatorAvailabilityView({ onAssignToTranslator }) {
         });
         if (statusFilter !== 'All') params.append('status', statusFilter);
 
-        const res = await fetch(`http://localhost:5156/api/management/translator-availability?${params.toString()}`, {
+        const res = await fetch(`${API_URL}/api/management/translator-availability?${params.toString()}`, {
           headers: { 'Authorization': `Bearer ${token}` }
         });
 

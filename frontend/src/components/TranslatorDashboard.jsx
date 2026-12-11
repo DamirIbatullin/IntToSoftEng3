@@ -1,3 +1,4 @@
+import { API_URL } from '../config';
 import React, { useState, useEffect, useRef } from 'react';
 import DailyLogModal from './DailyLogModal';
 import TranslatorProjectDetail from './TranslatorProjectDetail';
@@ -38,8 +39,8 @@ export default function TranslatorDashboard({ userProfile, onLogout }) {
     try {
       setIsLoading(true);
       const url = query 
-        ? `http://localhost:5156/api/projects/my-activities?search=${encodeURIComponent(query)}`
-        : 'http://localhost:5156/api/projects/my-activities';
+        ? `${API_URL}/api/projects/my-activities?search=${encodeURIComponent(query)}`
+        : `${API_URL}/api/projects/my-activities`;
 
       const res = await fetch(url, {
         headers: {
@@ -155,7 +156,7 @@ export default function TranslatorDashboard({ userProfile, onLogout }) {
 
     try {
       const token = localStorage.getItem('easyLangToken');
-      const res = await fetch(`http://localhost:5156/api/activities/${featuredActivity.activityId}/daily-logs`, {
+      const res = await fetch(`${API_URL}/api/activities/${featuredActivity.activityId}/daily-logs`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

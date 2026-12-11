@@ -1,3 +1,4 @@
+import { API_URL } from '../config';
 import { useState, useEffect, useMemo } from 'react';
 
 export default function TranslatorPerformanceView({ onTransferTranslator }) {
@@ -18,7 +19,7 @@ export default function TranslatorPerformanceView({ onTransferTranslator }) {
     const load = async () => {
       try {
         const token = localStorage.getItem('easyLangToken');
-        const res = await fetch('http://localhost:5156/api/management/translator-mistakes', {
+        const res = await fetch(`${API_URL}/api/management/translator-mistakes`, {
           headers: { 'Authorization': `Bearer ${token}` }
         });
 
@@ -52,7 +53,7 @@ export default function TranslatorPerformanceView({ onTransferTranslator }) {
     setIsLoadingDetails(true);
     try {
       const token = localStorage.getItem('easyLangToken');
-      const res = await fetch(`http://localhost:5156/api/management/translator-mistakes/${translator.translatorId}`, {
+      const res = await fetch(`${API_URL}/api/management/translator-mistakes/${translator.translatorId}`, {
         headers: { 'Authorization': `Bearer ${token}` }
       });
       if (res.ok) {

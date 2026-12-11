@@ -1,3 +1,4 @@
+import { API_URL } from '../config';
 import React, { useState, useEffect, useRef } from 'react';
 import DailyLogModal from './DailyLogModal';
 
@@ -78,7 +79,7 @@ export default function TranslatorProjectDetail({ activity, onBack, onRefreshAct
     if (!activity?.activityId) return;
     try {
       const token = localStorage.getItem('easyLangToken');
-      const res = await fetch(`http://localhost:5156/api/activities/${activity.activityId}/workload`, {
+      const res = await fetch(`${API_URL}/api/activities/${activity.activityId}/workload`, {
         headers: { 'Authorization': `Bearer ${token}` }
       });
       if (res.ok) {
@@ -99,7 +100,7 @@ export default function TranslatorProjectDetail({ activity, onBack, onRefreshAct
     try {
       setIsLoadingLogs(true);
       const token = localStorage.getItem('easyLangToken');
-      const res = await fetch(`http://localhost:5156/api/activities/${activity.activityId}/daily-logs`, {
+      const res = await fetch(`${API_URL}/api/activities/${activity.activityId}/daily-logs`, {
         headers: { 'Authorization': `Bearer ${token}` }
       });
       if (res.ok) {
@@ -124,7 +125,7 @@ export default function TranslatorProjectDetail({ activity, onBack, onRefreshAct
     if (!activity?.activityId) return;
     try {
       const token = localStorage.getItem('easyLangToken');
-      const res = await fetch(`http://localhost:5156/api/activities/${activity.activityId}/weekly-estimations`, {
+      const res = await fetch(`${API_URL}/api/activities/${activity.activityId}/weekly-estimations`, {
         headers: { 'Authorization': `Bearer ${token}` }
       });
       if (res.ok) {
@@ -147,7 +148,7 @@ export default function TranslatorProjectDetail({ activity, onBack, onRefreshAct
     if (!activity?.activityId) return;
     try {
       const token = localStorage.getItem('easyLangToken');
-      const res = await fetch(`http://localhost:5156/api/activities/${activity.activityId}/defects`, {
+      const res = await fetch(`${API_URL}/api/activities/${activity.activityId}/defects`, {
         headers: { 'Authorization': `Bearer ${token}` }
       });
       if (res.ok) {
@@ -343,7 +344,7 @@ export default function TranslatorProjectDetail({ activity, onBack, onRefreshAct
         submitForReview: submitForReviewFlag
       };
 
-      const res = await fetch(`http://localhost:5156/api/activities/${activity.activityId}/weekly-estimations`, {
+      const res = await fetch(`${API_URL}/api/activities/${activity.activityId}/weekly-estimations`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -385,7 +386,7 @@ export default function TranslatorProjectDetail({ activity, onBack, onRefreshAct
   const handleToggleResolveDefect = async (defectId) => {
     try {
       const token = localStorage.getItem('easyLangToken');
-      const res = await fetch(`http://localhost:5156/api/activities/${activity.activityId}/defects/${defectId}/resolve`, {
+      const res = await fetch(`${API_URL}/api/activities/${activity.activityId}/defects/${defectId}/resolve`, {
         method: 'PATCH',
         headers: { 'Authorization': `Bearer ${token}` }
       });

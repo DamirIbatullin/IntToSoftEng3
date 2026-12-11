@@ -1,3 +1,4 @@
+import { API_URL } from '../config';
 import React, { useState, useEffect } from 'react';
 import NotificationBell from './NotificationBell';
 import Sidebar from './Sidebar';
@@ -47,7 +48,7 @@ export default function ChiefEditorDashboard({ userProfile, onLogout }) {
   const fetchProjects = async () => {
     try {
       const token = localStorage.getItem('easyLangToken');
-      const res = await fetch('http://localhost:5156/api/projects', {
+      const res = await fetch(`${API_URL}/api/projects`, {
         headers: { 'Authorization': `Bearer ${token}` }
       });
       if (res.ok) {
@@ -61,7 +62,7 @@ export default function ChiefEditorDashboard({ userProfile, onLogout }) {
 
   const fetchChiefEditors = async () => {
     try {
-      const res = await fetch('http://localhost:5156/api/employees/chief-editors');
+      const res = await fetch(`${API_URL}/api/employees/chief-editors`);
       if (res.ok) {
         const data = await res.json();
         setChiefEditors(data);
@@ -87,7 +88,7 @@ export default function ChiefEditorDashboard({ userProfile, onLogout }) {
     setIsLoadingDetails(true);
     try {
       const token = localStorage.getItem('easyLangToken');
-      const res = await fetch(`http://localhost:5156/api/projects/${project.projectId}/review-details`, {
+      const res = await fetch(`${API_URL}/api/projects/${project.projectId}/review-details`, {
         headers: { 'Authorization': `Bearer ${token}` }
       });
       if (res.ok) {
@@ -133,7 +134,7 @@ export default function ChiefEditorDashboard({ userProfile, onLogout }) {
 
     try {
       const token = localStorage.getItem('easyLangToken');
-      const res = await fetch(`http://localhost:5156/api/activities/${activityId}/defects`, {
+      const res = await fetch(`${API_URL}/api/activities/${activityId}/defects`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -158,7 +159,7 @@ export default function ChiefEditorDashboard({ userProfile, onLogout }) {
         setLocationReference('');
 
         // Refresh review details & projects list
-        const detailRes = await fetch(`http://localhost:5156/api/projects/${reviewModalProject.projectId}/review-details`, {
+        const detailRes = await fetch(`${API_URL}/api/projects/${reviewModalProject.projectId}/review-details`, {
           headers: { 'Authorization': `Bearer ${token}` }
         });
         if (detailRes.ok) {
@@ -188,7 +189,7 @@ export default function ChiefEditorDashboard({ userProfile, onLogout }) {
     setDefectFeedback({ error: '', success: '' });
     try {
       const token = localStorage.getItem('easyLangToken');
-      const res = await fetch(`http://localhost:5156/api/activities/${activityId}/review-status`, {
+      const res = await fetch(`${API_URL}/api/activities/${activityId}/review-status`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
@@ -215,7 +216,7 @@ export default function ChiefEditorDashboard({ userProfile, onLogout }) {
         setReviewModalProject(prev => prev ? { ...prev, status: targetStatus } : null);
         setReviewDetails(prev => prev ? { ...prev, status: targetStatus } : null);
 
-        const detailRes = await fetch(`http://localhost:5156/api/projects/${reviewModalProject.projectId}/review-details`, {
+        const detailRes = await fetch(`${API_URL}/api/projects/${reviewModalProject.projectId}/review-details`, {
           headers: { 'Authorization': `Bearer ${token}` }
         });
         if (detailRes.ok) {
@@ -235,12 +236,12 @@ export default function ChiefEditorDashboard({ userProfile, onLogout }) {
     if (!activityId) return;
     try {
       const token = localStorage.getItem('easyLangToken');
-      const res = await fetch(`http://localhost:5156/api/activities/${activityId}/defects/${defectId}/resolve`, {
+      const res = await fetch(`${API_URL}/api/activities/${activityId}/defects/${defectId}/resolve`, {
         method: 'PATCH',
         headers: { 'Authorization': `Bearer ${token}` }
       });
       if (res.ok) {
-        const detailRes = await fetch(`http://localhost:5156/api/projects/${reviewModalProject.projectId}/review-details`, {
+        const detailRes = await fetch(`${API_URL}/api/projects/${reviewModalProject.projectId}/review-details`, {
           headers: { 'Authorization': `Bearer ${token}` }
         });
         if (detailRes.ok) {
@@ -258,12 +259,12 @@ export default function ChiefEditorDashboard({ userProfile, onLogout }) {
     if (!activityId) return;
     try {
       const token = localStorage.getItem('easyLangToken');
-      const res = await fetch(`http://localhost:5156/api/activities/${activityId}/defects/${defectId}`, {
+      const res = await fetch(`${API_URL}/api/activities/${activityId}/defects/${defectId}`, {
         method: 'DELETE',
         headers: { 'Authorization': `Bearer ${token}` }
       });
       if (res.ok) {
-        const detailRes = await fetch(`http://localhost:5156/api/projects/${reviewModalProject.projectId}/review-details`, {
+        const detailRes = await fetch(`${API_URL}/api/projects/${reviewModalProject.projectId}/review-details`, {
           headers: { 'Authorization': `Bearer ${token}` }
         });
         if (detailRes.ok) {
@@ -297,7 +298,7 @@ export default function ChiefEditorDashboard({ userProfile, onLogout }) {
     setReviewSuccess('');
     try {
       const token = localStorage.getItem('easyLangToken');
-      const res = await fetch(`http://localhost:5156/api/projects/${reviewModalProject.projectId}/review`, {
+      const res = await fetch(`${API_URL}/api/projects/${reviewModalProject.projectId}/review`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
@@ -337,7 +338,7 @@ export default function ChiefEditorDashboard({ userProfile, onLogout }) {
 
     try {
       const token = localStorage.getItem('easyLangToken');
-      const res = await fetch(`http://localhost:5156/api/projects/${assistantProjectId}/reassign-editor`, {
+      const res = await fetch(`${API_URL}/api/projects/${assistantProjectId}/reassign-editor`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',

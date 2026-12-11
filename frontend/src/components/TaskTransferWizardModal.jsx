@@ -1,3 +1,4 @@
+import { API_URL } from '../config';
 import { useState, useEffect, useMemo } from 'react';
 
 const CAPACITY_META = {
@@ -74,7 +75,7 @@ export default function TaskTransferWizardModal({
       try {
         const token = localStorage.getItem('easyLangToken');
         const res = await fetch(
-          'http://localhost:5156/api/management/translator-availability?days=14&dailyCapacityHours=8',
+          `${API_URL}/api/management/translator-availability?days=14&dailyCapacityHours=8`,
           { headers: { Authorization: `Bearer ${token}` } }
         );
         if (res.ok && !cancelled) {
@@ -108,7 +109,7 @@ export default function TaskTransferWizardModal({
       try {
         const token = localStorage.getItem('easyLangToken');
         const res = await fetch(
-          `http://localhost:5156/api/management/translators/${fromTranslatorId}/open-tasks`,
+          `${API_URL}/api/management/translators/${fromTranslatorId}/open-tasks`,
           { headers: { Authorization: `Bearer ${token}` } }
         );
         if (res.ok && !cancelled) {
@@ -263,7 +264,7 @@ export default function TaskTransferWizardModal({
 
     try {
       const token = localStorage.getItem('easyLangToken');
-      const res = await fetch('http://localhost:5156/api/management/transfer-tasks', {
+      const res = await fetch(`${API_URL}/api/management/transfer-tasks`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

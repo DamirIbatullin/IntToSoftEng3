@@ -35,11 +35,16 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         };
     });
 
-// Enable CORS so React (running on localhost:5173) can communicate with this API
+// Enable CORS so React (local or deployed frontend) can communicate with this API
+var frontendUrl = builder.Configuration["FRONTEND_URL"]?.TrimEnd('/');
+var allowedOrigins = string.IsNullOrWhiteSpace(frontendUrl)
+    ? new[] { "http://localhost:5173" }
+    : new[] { "http://localhost:5173", frontendUrl };
+
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowReactApp",
-        policy => policy.WithOrigins("http://localhost:5173")
+        policy => policy.WithOrigins(allowedOrigins)
                         .AllowAnyHeader()
                         .AllowAnyMethod());
 });

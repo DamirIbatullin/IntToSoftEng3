@@ -1,3 +1,4 @@
+import { API_URL } from '../config';
 import React, { useState, useEffect, useRef } from 'react';
 
 export default function NotificationBell({ onOpenDailyLog, onOpenProjectDetail, onRefreshData, allowedProjectIds }) {
@@ -13,7 +14,7 @@ export default function NotificationBell({ onOpenDailyLog, onOpenProjectDetail, 
     if (!token) return;
 
     try {
-      const res = await fetch('http://localhost:5156/api/automations/alerts', {
+      const res = await fetch(`${API_URL}/api/automations/alerts`, {
         headers: { 'Authorization': `Bearer ${token}` }
       });
       if (res.ok) {
@@ -52,7 +53,7 @@ export default function NotificationBell({ onOpenDailyLog, onOpenProjectDetail, 
     if (!token) return;
 
     try {
-      const res = await fetch(`http://localhost:5156/api/automations/alerts/${alertId}/dismiss`, {
+      const res = await fetch(`${API_URL}/api/automations/alerts/${alertId}/dismiss`, {
         method: 'POST',
         headers: { 'Authorization': `Bearer ${token}` }
       });
@@ -71,7 +72,7 @@ export default function NotificationBell({ onOpenDailyLog, onOpenProjectDetail, 
 
     try {
       setIsLoading(true);
-      const res = await fetch('http://localhost:5156/api/automations/alerts/dismiss-all', {
+      const res = await fetch(`${API_URL}/api/automations/alerts/dismiss-all`, {
         method: 'POST',
         headers: { 'Authorization': `Bearer ${token}` }
       });

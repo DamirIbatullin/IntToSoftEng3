@@ -1,3 +1,4 @@
+import { API_URL } from '../config';
 import React, { useState, useEffect } from 'react';
 
 export default function DailyLogModal({ activity, onClose, onLogSuccess }) {
@@ -30,7 +31,7 @@ export default function DailyLogModal({ activity, onClose, onLogSuccess }) {
     setIsLoadingHistory(true);
     try {
       const token = localStorage.getItem('easyLangToken');
-      const res = await fetch(`http://localhost:5156/api/activities/${activity.activityId}/daily-logs`, {
+      const res = await fetch(`${API_URL}/api/activities/${activity.activityId}/daily-logs`, {
         headers: {
           'Authorization': `Bearer ${token}`
         }
@@ -108,7 +109,7 @@ export default function DailyLogModal({ activity, onClose, onLogSuccess }) {
         notes: notes.trim() || null
       };
 
-      const res = await fetch(`http://localhost:5156/api/activities/${activity.activityId}/daily-logs`, {
+      const res = await fetch(`${API_URL}/api/activities/${activity.activityId}/daily-logs`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -146,7 +147,7 @@ export default function DailyLogModal({ activity, onClose, onLogSuccess }) {
     if (!window.confirm('Are you sure you want to delete this daily work record?')) return;
     try {
       const token = localStorage.getItem('easyLangToken');
-      const res = await fetch(`http://localhost:5156/api/activities/${activity.activityId}/daily-logs/${logId}`, {
+      const res = await fetch(`${API_URL}/api/activities/${activity.activityId}/daily-logs/${logId}`, {
         method: 'DELETE',
         headers: {
           'Authorization': `Bearer ${token}`

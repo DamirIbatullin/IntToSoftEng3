@@ -1,3 +1,4 @@
+import { API_URL } from '../config';
 import React, { useState, useEffect } from 'react';
 
 export default function BillingExportView() {
@@ -18,7 +19,7 @@ export default function BillingExportView() {
       if (end) params.append('endDate', end);
       params.append('format', 'json');
 
-      const res = await fetch(`http://localhost:5156/api/billing/export?${params.toString()}`, {
+      const res = await fetch(`${API_URL}/api/billing/export?${params.toString()}`, {
         headers: { Authorization: `Bearer ${token}` }
       });
 
@@ -59,7 +60,7 @@ export default function BillingExportView() {
       if (endDate) params.append('endDate', endDate);
       params.append('format', 'csv');
 
-      const res = await fetch(`http://localhost:5156/api/billing/export?${params.toString()}`, {
+      const res = await fetch(`${API_URL}/api/billing/export?${params.toString()}`, {
         headers: { Authorization: `Bearer ${token}` }
       });
 

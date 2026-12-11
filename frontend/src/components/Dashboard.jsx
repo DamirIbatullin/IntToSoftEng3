@@ -1,3 +1,4 @@
+import { API_URL } from '../config';
 import React, { useState, useEffect } from 'react';
 import NotificationBell from './NotificationBell';
 import TranslatorAvailabilityView from './TranslatorAvailabilityView';
@@ -61,7 +62,7 @@ export default function Dashboard({ userProfile, onLogout }) {
   const fetchDelayDetection = async () => {
     try {
       const token = localStorage.getItem('easyLangToken');
-      const res = await fetch('http://localhost:5156/api/automations/delay-detection?flaggedOnly=true', {
+      const res = await fetch(`${API_URL}/api/automations/delay-detection?flaggedOnly=true`, {
         headers: { 'Authorization': `Bearer ${token}` }
       });
       if (res.ok) {
@@ -75,7 +76,7 @@ export default function Dashboard({ userProfile, onLogout }) {
 
   const fetchTranslators = async () => {
     try {
-      const res = await fetch('http://localhost:5156/api/employees/translators');
+      const res = await fetch(`${API_URL}/api/employees/translators`);
       if (res.ok) {
         const data = await res.json();
         setTranslatorsList(data);
@@ -87,7 +88,7 @@ export default function Dashboard({ userProfile, onLogout }) {
 
   const fetchChiefEditors = async () => {
     try {
-      const res = await fetch('http://localhost:5156/api/employees/chief-editors');
+      const res = await fetch(`${API_URL}/api/employees/chief-editors`);
       if (res.ok) {
         const data = await res.json();
         setChiefEditorsList(data);
@@ -99,7 +100,7 @@ export default function Dashboard({ userProfile, onLogout }) {
 
   const fetchProjects = async () => {
     try {
-      const res = await fetch('http://localhost:5156/api/projects');
+      const res = await fetch(`${API_URL}/api/projects`);
       if (res.ok) {
         const data = await res.json();
         setProjects(data);
@@ -189,7 +190,7 @@ export default function Dashboard({ userProfile, onLogout }) {
 
     try {
       const token = localStorage.getItem('easyLangToken');
-      const response = await fetch('http://localhost:5156/api/projects', {
+      const response = await fetch(`${API_URL}/api/projects`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -256,7 +257,7 @@ export default function Dashboard({ userProfile, onLogout }) {
 
     try {
       const token = localStorage.getItem('easyLangToken');
-      const res = await fetch(`http://localhost:5156/api/projects/${reassignModalProject.projectId}/reassign-editor`, {
+      const res = await fetch(`${API_URL}/api/projects/${reassignModalProject.projectId}/reassign-editor`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
@@ -296,15 +297,15 @@ export default function Dashboard({ userProfile, onLogout }) {
       setIsTriggeringAutomations(true);
       const token = localStorage.getItem('easyLangToken');
       const [resLogs, resSync, resDelay] = await Promise.all([
-        fetch('http://localhost:5156/api/automations/trigger-missing-log-check', {
+        fetch(`${API_URL}/api/automations/trigger-missing-log-check`, {
           method: 'POST',
           headers: { 'Authorization': `Bearer ${token}` }
         }),
-        fetch('http://localhost:5156/api/automations/sync-project-statuses', {
+        fetch(`${API_URL}/api/automations/sync-project-statuses`, {
           method: 'POST',
           headers: { 'Authorization': `Bearer ${token}` }
         }),
-        fetch('http://localhost:5156/api/automations/trigger-delay-detection', {
+        fetch(`${API_URL}/api/automations/trigger-delay-detection`, {
           method: 'POST',
           headers: { 'Authorization': `Bearer ${token}` }
         })
@@ -334,7 +335,7 @@ export default function Dashboard({ userProfile, onLogout }) {
     const targetState = explicitState !== null ? explicitState : !project.pinned;
     try {
       const token = localStorage.getItem('easyLangToken');
-      const res = await fetch(`http://localhost:5156/api/projects/${project.projectId}/pin`, {
+      const res = await fetch(`${API_URL}/api/projects/${project.projectId}/pin`, {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',

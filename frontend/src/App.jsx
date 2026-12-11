@@ -1,3 +1,4 @@
+import { API_URL } from './config';
 import React, { useState, useEffect } from 'react';
 import Login from './components/Login';
 import Register from './components/Register';
@@ -25,7 +26,7 @@ export default function App() {
 
     const verifySession = async () => {
       try {
-        const res = await fetch('http://localhost:5156/api/auth/me', {
+        const res = await fetch(`${API_URL}/api/auth/me`, {
           headers: { 'Authorization': `Bearer ${token}` }
         });
 

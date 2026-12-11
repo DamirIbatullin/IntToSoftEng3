@@ -1,3 +1,4 @@
+import { API_URL } from '../config';
 import React, { useState } from 'react';
 
 export default function Login({ onLogin, onSwitchToRegister }) {
@@ -12,7 +13,7 @@ export default function Login({ onLogin, onSwitchToRegister }) {
     setIsLoading(true);
 
     try {
-      const response = await fetch('http://localhost:5156/api/auth/login', {
+      const response = await fetch(`${API_URL}/api/auth/login`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
