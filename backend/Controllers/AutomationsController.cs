@@ -317,15 +317,22 @@ namespace EasyLang.Controllers
         // STORY #15: Predictive Delay Detection (Week-over-Week Expected Hours)
         // =========================================================================
         [HttpGet("delay-detection")]
-        public async Task<IActionResult> GetDelayDetection([FromQuery] bool risingOnly = false)
+        public async Task<IActionResult> GetDelayDetection(
+            [FromQuery] bool risingOnly = false,
+            [FromQuery] bool flaggedOnly = false)
         {
             var items = await _automationsService.DetectWeeklyExpectedHoursDelaysAsync(generateAlerts: false);
-            var filtered = risingOnly ? items.Where(i => i.IsRising).ToList() : items;
+            var filtered = flaggedOnly
+                ? items.Where(i => i.IsFlagged).ToList()
+                : (risingOnly ? items.Where(i => i.IsRising).ToList() : items);
 
             return Ok(new
             {
                 totalAnalyzed = items.Count,
                 risingCount = items.Count(i => i.IsRising),
+                flaggedCount = items.Count(i => i.IsFlagged),
+                alreadyDelayedCount = items.Count(i => i.IsFlagged && i.IsAlreadyDelayed),
+                aboutToDelayCount = items.Count(i => i.IsFlagged && i.IsAboutToDelay),
                 warningBandCount = items.Count(i => i.ThresholdBand == "Warning (60%-80%)"),
                 criticalBandCount = items.Count(i => i.ThresholdBand == "Critical (>80%)"),
                 activities = filtered

@@ -21,12 +21,14 @@ export default function Dashboard({ userProfile, onLogout }) {
   const [automationToast, setAutomationToast] = useState('');
   const [delayDetection, setDelayDetection] = useState({
     risingCount: 0,
-    warningBandCount: 0,
-    criticalBandCount: 0,
+    flaggedCount: 0,
+    alreadyDelayedCount: 0,
+    aboutToDelayCount: 0,
     activities: []
   });
   const [isDelayBannerExpanded, setIsDelayBannerExpanded] = useState(false);
-  const [transferWizard, setTransferWizard] = useState({ isOpen: false, fromTranslatorId: '' });
+  const [flaggedDelayFilter, setFlaggedDelayFilter] = useState('All');
+  const [transferWizard, setTransferWizard] = useState({ isOpen: false, fromTranslatorId: '', activityId: '' });
   const pageSize = 5;
 
   // Story #8: Reassign Editors Modal state
@@ -59,7 +61,7 @@ export default function Dashboard({ userProfile, onLogout }) {
   const fetchDelayDetection = async () => {
     try {
       const token = localStorage.getItem('easyLangToken');
-      const res = await fetch('http://localhost:5156/api/automations/delay-detection?risingOnly=true', {
+      const res = await fetch('http://localhost:5156/api/automations/delay-detection?flaggedOnly=true', {
         headers: { 'Authorization': `Bearer ${token}` }
       });
       if (res.ok) {
@@ -313,7 +315,7 @@ export default function Dashboard({ userProfile, onLogout }) {
       const delayData = resDelay.ok ? await resDelay.json() : { risingCount: 0 };
 
       setAutomationToast(
-        `Automations executed: ${logsData.alertsCreated ?? 0} missing log alert(s), ${syncData.projectsSynced ?? 0} project velocity statuses synced, & ${delayData.risingCount ?? 0} rising expected hours flag(s)!`
+        `Automations executed: ${logsData.alertsCreated ?? 0} missing log alert(s), ${syncData.projectsSynced ?? 0} project statuses synced, & ${delayData.risingCount ?? 0} delay risk flag(s)!`
       );
       await fetchProjects();
       await fetchDelayDetection();
@@ -602,7 +604,7 @@ export default function Dashboard({ userProfile, onLogout }) {
             {/* Story #16 One-Click Task Transfer Quick Action */}
             <button
               type="button"
-              onClick={() => setTransferWizard({ isOpen: true, fromTranslatorId: '' })}
+              onClick={() => setTransferWizard({ isOpen: true, fromTranslatorId: '', activityId: '' })}
               className="px-3.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 font-bold text-xs flex items-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
             >
               <span>⇄</span>
@@ -654,7 +656,7 @@ export default function Dashboard({ userProfile, onLogout }) {
         {activeTab === 'performance' && (
           <TranslatorPerformanceView
             onTransferTranslator={(tr) =>
-              setTransferWizard({ isOpen: true, fromTranslatorId: tr.translatorId })
+              setTransferWizard({ isOpen: true, fromTranslatorId: tr.translatorId, activityId: '' })
             }
           />
         )}
@@ -663,91 +665,249 @@ export default function Dashboard({ userProfile, onLogout }) {
 
         {activeTab === 'watchlist' && (
           <>
-        {/* Story #15: Predictive Delay Detection Banner (Week-over-Week Rising Expected Hours, 60%-80% Threshold) */}
-        {delayDetection.risingCount > 0 && (
-          <div className="mb-6 rounded-2xl border border-amber-200 bg-amber-50/70 shadow-2xs overflow-hidden">
-            <div className="px-4 py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <span className="w-8 h-8 rounded-xl bg-amber-500 text-white font-black text-sm flex items-center justify-center shrink-0">
-                  ⚠
-                </span>
-                <div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-xs font-extrabold text-amber-950">
-                      Predictive Delay Alert: {delayDetection.risingCount} Activity(s) with Rising Expected Hours
-                    </span>
-                    {delayDetection.warningBandCount > 0 && (
-                      <span className="px-2 py-0.5 rounded-full bg-amber-200/80 text-amber-900 text-[10px] font-extrabold">
-                        {delayDetection.warningBandCount} in 60%-80% Threshold
-                      </span>
-                    )}
-                    {delayDetection.criticalBandCount > 0 && (
-                      <span className="px-2 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-extrabold">
-                        {delayDetection.criticalBandCount} Critical (&gt;80%)
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-[11px] text-amber-800 mt-0.5">
-                    Week-over-week expected total hours are increasing. Review or transfer open tasks before deadlines slip.
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsDelayBannerExpanded((p) => !p)}
-                className="px-3 py-1.5 rounded-xl bg-white border border-amber-300 text-amber-900 text-xs font-bold hover:bg-amber-100 transition-colors cursor-pointer self-start sm:self-auto"
-              >
-                {isDelayBannerExpanded ? 'Hide Details' : 'Inspect Flagged Activities'}
-              </button>
-            </div>
+        {/* Story #15: Delay Risk Alert Banner & Watchlist-style Flagged Activities Table */}
+        {(delayDetection.activities?.length > 0 || delayDetection.flaggedCount > 0 || delayDetection.risingCount > 0) && (() => {
+          const flaggedActivities = delayDetection.activities || [];
+          const alreadyDelayedCount = delayDetection.alreadyDelayedCount ?? flaggedActivities.filter(a => a.isAlreadyDelayed).length;
+          const aboutToDelayCount = delayDetection.aboutToDelayCount ?? flaggedActivities.filter(a => !a.isAlreadyDelayed).length;
+          const visibleFlagged = flaggedActivities.filter(item => {
+            if (flaggedDelayFilter === 'Already Delayed') return item.isAlreadyDelayed;
+            if (flaggedDelayFilter === 'About to be Delayed') return !item.isAlreadyDelayed;
+            return true;
+          });
 
-            {isDelayBannerExpanded && (
-              <div className="border-t border-amber-200 bg-white divide-y divide-slate-100">
-                {delayDetection.activities.slice(0, 6).map((item) => (
-                  <div
-                    key={item.activityId}
-                    className="px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs"
-                  >
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-bold text-slate-900">
-                          #{item.projectNumber} {item.projectName}
+          const formatFlaggedDate = (dateStr) => {
+            if (!dateStr) return 'Not set';
+            const d = new Date(`${dateStr}T00:00:00`);
+            if (isNaN(d.getTime())) return dateStr;
+            return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' });
+          };
+
+          return (
+            <div className="mb-6 rounded-2xl border border-amber-200 bg-amber-50/70 shadow-2xs overflow-hidden">
+              <div className="px-4 py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <span className="w-8 h-8 rounded-xl bg-amber-500 text-white font-black text-sm flex items-center justify-center shrink-0">
+                    ⚠
+                  </span>
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-xs font-extrabold text-amber-950">
+                        Delay Risk Alert: {flaggedActivities.length} Flagged Activity(s)
+                      </span>
+                      {alreadyDelayedCount > 0 && (
+                        <span className="px-2 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-extrabold">
+                          {alreadyDelayedCount} Already Delayed
                         </span>
-                        <span
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
-                            item.severity === 'Critical'
-                              ? 'bg-red-100 text-red-700'
-                              : item.severity === 'Warning'
-                                ? 'bg-amber-100 text-amber-800'
-                                : 'bg-blue-100 text-blue-700'
-                          }`}
-                        >
-                          {item.thresholdBand}
+                      )}
+                      {aboutToDelayCount > 0 && (
+                        <span className="px-2 py-0.5 rounded-full bg-amber-200/90 text-amber-950 text-[10px] font-extrabold">
+                          {aboutToDelayCount} About to be Delayed
                         </span>
-                      </div>
-                      <div className="text-[11px] text-slate-500 mt-0.5">
-                        {item.activityName} &bull; Translator: <strong>{item.translatorInitials}</strong> &bull;
-                        Expected: <strong>{item.previousExpectedHours}h &rarr; {item.currentExpectedHours}h</strong>{' '}
-                        <span className="text-red-600 font-bold">
-                          (+{item.deltaHours}h / +{item.weekOverWeekGrowthPct}% WoW)
-                        </span>
-                      </div>
+                      )}
                     </div>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setTransferWizard({ isOpen: true, fromTranslatorId: item.translatorId })
-                      }
-                      className="px-3 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-[11px] font-bold transition-colors cursor-pointer shrink-0"
-                    >
-                      ⇄ Transfer {item.translatorInitials}&apos;s Tasks
-                    </button>
+                    <p className="text-[11px] text-amber-800 mt-0.5">
+                      These activities are either past their deadline or taking longer than planned. Inspect the list or transfer tasks to keep delivery on track.
+                    </p>
                   </div>
-                ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsDelayBannerExpanded((p) => !p)}
+                  className="px-3 py-1.5 rounded-xl bg-white border border-amber-300 text-amber-900 text-xs font-bold hover:bg-amber-100 transition-colors cursor-pointer self-start sm:self-auto shrink-0"
+                >
+                  {isDelayBannerExpanded ? 'Hide Details' : 'Inspect Flagged Activities'}
+                </button>
               </div>
-            )}
-          </div>
-        )}
+
+              {isDelayBannerExpanded && (
+                <div className="border-t border-amber-200 bg-white">
+                  {/* Filter bar matching Watchlist card header style */}
+                  <div className="px-4 py-3 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 bg-slate-50/40">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setFlaggedDelayFilter('All')}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer border ${
+                          flaggedDelayFilter === 'All'
+                            ? 'bg-indigo-600 text-white border-indigo-600'
+                            : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                        }`}
+                      >
+                        All ({flaggedActivities.length})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setFlaggedDelayFilter('Already Delayed')}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer border ${
+                          flaggedDelayFilter === 'Already Delayed'
+                            ? 'bg-red-600 text-white border-red-600'
+                            : 'bg-white text-red-700 border-red-200 hover:bg-red-50'
+                        }`}
+                      >
+                        🔴 Already Delayed ({alreadyDelayedCount})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setFlaggedDelayFilter('About to be Delayed')}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer border ${
+                          flaggedDelayFilter === 'About to be Delayed'
+                            ? 'bg-amber-500 text-white border-amber-500'
+                            : 'bg-white text-amber-800 border-amber-200 hover:bg-amber-50'
+                        }`}
+                      >
+                        🟡 About to be Delayed ({aboutToDelayCount})
+                      </button>
+                    </div>
+                    <span className="text-[11px] text-slate-500 font-medium">
+                      Showing {visibleFlagged.length} of {flaggedActivities.length} flagged activities
+                    </span>
+                  </div>
+
+                  {/* Watchlist-style Table */}
+                  <div className="w-full overflow-x-auto max-h-96 overflow-y-auto">
+                    <table className="w-full text-left border-collapse table-auto">
+                      <thead className="sticky top-0 z-10 bg-slate-50 border-b border-slate-100">
+                        <tr className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+                          <th className="py-2.5 px-3.5">Project &amp; Activity</th>
+                          <th className="py-2.5 px-3.5">Translator</th>
+                          <th className="py-2.5 px-3.5">Delay Status</th>
+                          <th className="py-2.5 px-3.5">Workload</th>
+                          <th className="py-2.5 px-3.5">Due Date</th>
+                          <th className="py-2.5 px-3.5 text-right">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {visibleFlagged.length === 0 ? (
+                          <tr>
+                            <td colSpan="6" className="py-8 text-center text-xs text-slate-400">
+                              No flagged activities match this filter.
+                            </td>
+                          </tr>
+                        ) : (
+                          visibleFlagged.map((item) => {
+                            const isDelayed = !!item.isAlreadyDelayed;
+                            const dueText = formatFlaggedDate(item.dueDate);
+                            const dueSoonText = !isDelayed && item.daysUntilDue != null
+                              ? (item.daysUntilDue === 0
+                                  ? 'Due today'
+                                  : `In ${item.daysUntilDue} day${item.daysUntilDue === 1 ? '' : 's'}`)
+                              : null;
+
+                            return (
+                              <tr
+                                key={item.activityId}
+                                className={`transition-colors border-l-4 ${
+                                  isDelayed
+                                    ? 'border-l-red-500 bg-red-50/40 hover:bg-red-50/70'
+                                    : 'border-l-amber-400 bg-amber-50/20 hover:bg-amber-50/50'
+                                }`}
+                              >
+                                <td className="py-3 px-3.5">
+                                  <div className="flex items-center gap-1.5 flex-wrap">
+                                    <span className="text-xs font-bold text-indigo-600">#{item.projectNumber}</span>
+                                    <span className="text-xs sm:text-sm font-bold text-slate-900">{item.projectName}</span>
+                                  </div>
+                                  <div className="text-[11px] text-slate-500 mt-0.5 flex items-center gap-1.5 flex-wrap">
+                                    <span>{item.activityName}</span>
+                                    <span className="text-slate-300">&bull;</span>
+                                    <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-semibold">
+                                      {item.activityStatus}
+                                    </span>
+                                  </div>
+                                </td>
+
+                                <td className="py-3 px-3.5 whitespace-nowrap">
+                                  <div className="text-xs font-bold text-slate-800">{item.translatorInitials}</div>
+                                  {item.translatorFullName && (
+                                    <div className="text-[10px] text-slate-500">{item.translatorFullName}</div>
+                                  )}
+                                </td>
+
+                                <td className="py-3 px-3.5 whitespace-nowrap">
+                                  {isDelayed ? (
+                                    <div className="flex flex-col items-start gap-0.5">
+                                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-red-100 text-red-800 border border-red-300">
+                                        <span className="w-1.5 h-1.5 rounded-full bg-red-600 animate-pulse" />
+                                        Already Delayed
+                                      </span>
+                                      <span className="text-[10px] font-semibold text-red-600">
+                                        {item.delaySummary || 'Past due date'}
+                                      </span>
+                                    </div>
+                                  ) : (
+                                    <div className="flex flex-col items-start gap-0.5">
+                                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 border border-amber-300">
+                                        <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                                        About to be Delayed
+                                      </span>
+                                      <span className="text-[10px] font-semibold text-amber-700">
+                                        {item.delaySummary || 'Taking longer than planned'}
+                                      </span>
+                                    </div>
+                                  )}
+                                </td>
+
+                                <td className="py-3 px-3.5 whitespace-nowrap">
+                                  <div className="text-xs font-bold text-slate-800">
+                                    {item.currentRemainingHours}h left
+                                  </div>
+                                  <div className="text-[10px] text-slate-500">
+                                    {item.loggedHours}h worked / {item.plannedHours}h planned
+                                  </div>
+                                </td>
+
+                                <td className="py-3 px-3.5 text-xs whitespace-nowrap">
+                                  <span
+                                    className={
+                                      isDelayed
+                                        ? 'text-red-600 font-bold'
+                                        : item.daysUntilDue != null && item.daysUntilDue <= 3
+                                          ? 'text-amber-700 font-bold'
+                                          : 'text-slate-700 font-medium'
+                                    }
+                                  >
+                                    {dueText}
+                                  </span>
+                                  {isDelayed && (
+                                    <span className="block text-[10px] text-red-500 font-bold">
+                                      {item.daysOverdue > 0 ? `${item.daysOverdue}d overdue` : 'Overdue'}
+                                    </span>
+                                  )}
+                                  {dueSoonText && (
+                                    <span className="block text-[10px] text-amber-700 font-semibold">
+                                      {dueSoonText}
+                                    </span>
+                                  )}
+                                </td>
+
+                                <td className="py-3 px-3.5 text-right whitespace-nowrap">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setTransferWizard({
+                                        isOpen: true,
+                                        fromTranslatorId: item.translatorId,
+                                        activityId: item.activityId
+                                      })
+                                    }
+                                    className="px-3 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-[11px] font-bold transition-colors cursor-pointer"
+                                  >
+                                    ⇄ Transfer Task
+                                  </button>
+                                </td>
+                              </tr>
+                            );
+                          })
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        })()}
 
         {/* Story #11 & Story #10: Automated Health & Compliance KPI Cards */}
         <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 mb-6">
@@ -1104,18 +1264,18 @@ export default function Dashboard({ userProfile, onLogout }) {
                             <span className="text-sm font-bold text-slate-900">{project.name}</span>
                             {(() => {
                               const delayFlag = delayDetection.activities.find(
-                                (d) => d.projectId === project.projectId && d.isRising
+                                (d) => d.projectId === project.projectId && (d.isFlagged || d.isRising)
                               );
                               if (!delayFlag) return null;
                               return (
                                 <span
                                   className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold shrink-0 ${
-                                    delayFlag.severity === 'Critical'
+                                    delayFlag.isAlreadyDelayed
                                       ? 'bg-red-100 text-red-700 border border-red-200'
                                       : 'bg-amber-100 text-amber-800 border border-amber-200'
                                   }`}
                                 >
-                                  📈 +{delayFlag.deltaHours}h ({delayFlag.thresholdBand})
+                                  {delayFlag.isAlreadyDelayed ? '🔴 Delayed' : '🟡 May Delay'}
                                 </span>
                               );
                             })()}
@@ -1662,17 +1822,21 @@ export default function Dashboard({ userProfile, onLogout }) {
         </div>
       )}
 
-      {/* Story #16: One-Click Task Transfer Wizard */}
-      <TaskTransferWizardModal
-        isOpen={transferWizard.isOpen}
-        onClose={() => setTransferWizard({ isOpen: false, fromTranslatorId: '' })}
-        translators={translatorsList}
-        initialFromTranslatorId={transferWizard.fromTranslatorId}
-        onTransferSuccess={() => {
-          fetchProjects();
-          fetchDelayDetection();
-        }}
-      />
+      {/* Story #16: Task Transfer Wizard */}
+      {transferWizard.isOpen && (
+        <TaskTransferWizardModal
+          key={`${transferWizard.fromTranslatorId}-${transferWizard.activityId}`}
+          isOpen={transferWizard.isOpen}
+          onClose={() => setTransferWizard({ isOpen: false, fromTranslatorId: '', activityId: '' })}
+          translators={translatorsList}
+          initialFromTranslatorId={transferWizard.fromTranslatorId}
+          initialActivityId={transferWizard.activityId}
+          onTransferSuccess={() => {
+            fetchProjects();
+            fetchDelayDetection();
+          }}
+        />
+      )}
     </div>
   );
 }

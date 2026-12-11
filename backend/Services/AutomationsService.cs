@@ -28,6 +28,7 @@ namespace EasyLang.Services
         public string ActivityName { get; set; } = string.Empty;
         public int TranslatorId { get; set; }
         public string TranslatorInitials { get; set; } = string.Empty;
+        public string? TranslatorFullName { get; set; }
         public string ActivityStatus { get; set; } = string.Empty;
         public decimal PlannedHours { get; set; }
         public decimal LoggedHours { get; set; }
@@ -41,6 +42,13 @@ namespace EasyLang.Services
         public string ThresholdBand { get; set; } = "Stable";
         public string Severity { get; set; } = "None";
         public bool IsRising { get; set; }
+        public bool IsAlreadyDelayed { get; set; }
+        public bool IsAboutToDelay { get; set; }
+        public bool IsFlagged { get; set; }
+        public string DelayState { get; set; } = "On Track";
+        public int DaysOverdue { get; set; }
+        public int? DaysUntilDue { get; set; }
+        public string DelaySummary { get; set; } = string.Empty;
         public int WeeklyEstimationsCount { get; set; }
         public string? DueDate { get; set; }
     }
@@ -553,7 +561,7 @@ namespace EasyLang.Services
 
             var translators = await _context.Employees
                 .Where(e => translatorIds.Contains(e.Id))
-                .ToDictionaryAsync(e => e.Id, e => e.Initials);
+                .ToDictionaryAsync(e => e.Id, e => new { e.Initials, e.FullName });
 
             var allEstimations = await _context.WeeklyEstimations
                 .Where(w => activityIds.Contains(w.ActivityId))
@@ -661,6 +669,55 @@ namespace EasyLang.Services
                     severity = "None";
                 }
 
+                DateTime? effectiveDueDate = project.DueDate?.Date ?? project.CreatedAt?.Date;
+                bool isOverdue = effectiveDueDate.HasValue && todayUtcStart > effectiveDueDate.Value;
+                bool isAlreadyDelayed = isOverdue || string.Equals(project.HealthStatus, "Delayed", StringComparison.OrdinalIgnoreCase);
+                int daysOverdue = isOverdue
+                    ? Math.Max(1, (int)(todayUtcStart - effectiveDueDate!.Value).TotalDays)
+                    : (isAlreadyDelayed ? Math.Max(1, project.ProjectedDelayDays ?? 1) : 0);
+                int? daysUntilDue = effectiveDueDate.HasValue && effectiveDueDate.Value >= todayUtcStart
+                    ? (int)(effectiveDueDate.Value - todayUtcStart).TotalDays
+                    : null;
+                bool isAboutToDelay = !isAlreadyDelayed && isRising;
+                bool isFlagged = isAlreadyDelayed || isAboutToDelay;
+
+                string delayState = isAlreadyDelayed
+                    ? "Already Delayed"
+                    : (isAboutToDelay ? "About to be Delayed" : "On Track");
+
+                string delaySummary;
+                if (isAlreadyDelayed)
+                {
+                    delaySummary = daysOverdue > 0
+                        ? $"Past due date by {daysOverdue} day{(daysOverdue == 1 ? "" : "s")}"
+                        : "Past project deadline";
+                }
+                else if (isAboutToDelay)
+                {
+                    if (daysUntilDue.HasValue && daysUntilDue.Value == 0)
+                    {
+                        delaySummary = "Due today with unfinished work";
+                    }
+                    else if (daysUntilDue.HasValue && daysUntilDue.Value <= 3)
+                    {
+                        delaySummary = $"Due in {daysUntilDue.Value} day{(daysUntilDue.Value == 1 ? "" : "s")} — workload rising";
+                    }
+                    else if (currentExpected > plannedHours)
+                    {
+                        delaySummary = "Taking longer than originally planned";
+                    }
+                    else
+                    {
+                        delaySummary = "Workload pace is falling behind";
+                    }
+                }
+                else
+                {
+                    delaySummary = "On schedule";
+                }
+
+                translators.TryGetValue(activity.TranslatorId, out var trInfo);
+
                 var item = new DelayDetectionItem
                 {
                     ActivityId = activity.Id,
@@ -669,7 +726,8 @@ namespace EasyLang.Services
                     ProjectName = project.Name ?? $"Project #{project.Id}",
                     ActivityName = activity.Name ?? "Translation Activity",
                     TranslatorId = activity.TranslatorId,
-                    TranslatorInitials = translators.GetValueOrDefault(activity.TranslatorId, "TR"),
+                    TranslatorInitials = trInfo?.Initials ?? "TR",
+                    TranslatorFullName = trInfo?.FullName,
                     ActivityStatus = activity.Status ?? "Pending Start",
                     PlannedHours = plannedHours,
                     LoggedHours = totalLoggedHours,
@@ -683,8 +741,15 @@ namespace EasyLang.Services
                     ThresholdBand = thresholdBand,
                     Severity = severity,
                     IsRising = isRising,
+                    IsAlreadyDelayed = isAlreadyDelayed,
+                    IsAboutToDelay = isAboutToDelay,
+                    IsFlagged = isFlagged,
+                    DelayState = delayState,
+                    DaysOverdue = daysOverdue,
+                    DaysUntilDue = daysUntilDue,
+                    DelaySummary = delaySummary,
                     WeeklyEstimationsCount = actEstimations.Count,
-                    DueDate = project.DueDate?.ToString("yyyy-MM-dd")
+                    DueDate = effectiveDueDate?.ToString("yyyy-MM-dd")
                 };
 
                 results.Add(item);
@@ -704,8 +769,8 @@ namespace EasyLang.Services
                             ActivityId = activity.Id,
                             AlertType = "RisingExpectedHours",
                             Severity = severity,
-                            Title = $"Delay Risk ({thresholdBand}): {project.Name}",
-                            Message = $"Expected total hours for '{activity.Name}' ({item.TranslatorInitials}) rose from {previousExpected:F1}h to {currentExpected:F1}h (+{deltaHours:F1}h, +{wowGrowthPct:F1}% WoW; {riskThresholdPct:F1}% threshold).",
+                            Title = $"Delay Risk ({delayState}): {project.Name}",
+                            Message = $"Activity '{activity.Name}' ({item.TranslatorInitials}) is flagged: {delaySummary}. Remaining work: {Math.Round(currentRemaining, 1):F1}h.",
                             IsDismissed = false,
                             CreatedAt = DateTime.UtcNow
                         };
@@ -722,7 +787,10 @@ namespace EasyLang.Services
             }
 
             return results
-                .OrderByDescending(r => r.IsRising)
+                .OrderByDescending(r => r.IsAlreadyDelayed)
+                .ThenByDescending(r => r.IsAboutToDelay)
+                .ThenByDescending(r => r.DaysOverdue)
+                .ThenBy(r => r.DaysUntilDue ?? int.MaxValue)
                 .ThenByDescending(r => r.RiskThresholdPct)
                 .ThenByDescending(r => r.DeltaHours)
                 .ToList();

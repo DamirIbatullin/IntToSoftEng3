@@ -334,6 +334,7 @@ namespace EasyLang.Controllers
                 {
                     translatorId = tr.Id,
                     initials = tr.Initials,
+                    fullName = tr.FullName,
                     activeProjectsCount = distinctActiveProjects.Count,
                     activeActivitiesCount = activeProjectSummaries.Count,
                     totalPlannedHours = Math.Round(totalPlannedHours, 1),
@@ -748,12 +749,16 @@ namespace EasyLang.Controllers
                 .Where(d => activityIds.Contains(d.ActivityId))
                 .ToListAsync();
 
+            var todayDate = DateTime.UtcNow.Date;
             var tasks = openActivities.Select(a =>
             {
                 projects.TryGetValue(a.ProjectId, out var proj);
                 var actLogs = logs.Where(l => l.ActivityId == a.Id).ToList();
                 decimal loggedHours = Math.Round(actLogs.Sum(l => l.HoursSpent ?? 0m), 2);
                 decimal loggedProgress = Math.Min(100.00m, Math.Round(actLogs.Sum(l => l.ProgressPercentage), 2));
+                DateTime? effectiveDueDate = proj?.DueDate?.Date ?? proj?.CreatedAt?.Date;
+                bool isOverdue = (effectiveDueDate.HasValue && todayDate > effectiveDueDate.Value) ||
+                                 string.Equals(proj?.HealthStatus, "Delayed", StringComparison.OrdinalIgnoreCase);
 
                 return new
                 {
@@ -768,7 +773,8 @@ namespace EasyLang.Controllers
                     effectiveProgress = a.EffectiveProgress ?? loggedProgress,
                     preservedLoggedHours = loggedHours,
                     preservedLogEntriesCount = actLogs.Count,
-                    dueDate = proj?.DueDate?.ToString("yyyy-MM-dd")
+                    dueDate = effectiveDueDate?.ToString("yyyy-MM-dd"),
+                    isOverdue
                 };
             }).ToList();
 
@@ -776,6 +782,7 @@ namespace EasyLang.Controllers
             {
                 translatorId = translator.Id,
                 initials = translator.Initials,
+                fullName = translator.FullName,
                 openTasksCount = tasks.Count,
                 totalPreservedLoggedHours = Math.Round(tasks.Sum(t => t.preservedLoggedHours), 2),
                 totalRemainingHours = Math.Round(tasks.Sum(t => t.remainingHoursEstimate), 2),
@@ -808,6 +815,11 @@ namespace EasyLang.Controllers
             if (toTranslator.Role != "Translator")
             {
                 return BadRequest(new { error = "Replacement employee must have the Translator role." });
+            }
+
+            if (request.ActivityIds != null && !request.ActivityIds.Any())
+            {
+                return BadRequest(new { error = "Please select at least one task to transfer." });
             }
 
             var query = _context.Activities
