@@ -64,20 +64,25 @@ namespace EasyLang.Controllers
 
         private async Task<bool> HasEditorAccessAsync(int projectId, int userId, string? userRole)
         {
-            if (userRole == "Project Manager" || userRole == "Admin")
-                return true;
-
-            if (userRole != "Chief Editor")
+            if (userRole != "Chief Editor" && userRole != "Project Manager" && userRole != "Admin")
                 return false;
 
             var project = await _context.Projects.FindAsync(projectId);
-            if (project == null) return false;
+            return project != null;
+        }
 
-            // Allow Lead Chief Editor, Secondary Chief Editor, or unassigned project
-            if (project.ChiefEditorId == null || project.ChiefEditorId == userId || project.SecondaryChiefEditorId == userId)
+        private async Task<bool> IsSubmittedForReviewAsync(Activity activity)
+        {
+            if (activity.Status == "In Review" ||
+                activity.Status == "Revision Requested" ||
+                activity.Status == "Approved" ||
+                activity.LastSubmittedAt.HasValue)
+            {
                 return true;
+            }
 
-            return false;
+            return await _context.WeeklyEstimations
+                .AnyAsync(w => w.ActivityId == activity.Id && w.SubmittedForReview);
         }
 
         [HttpPost("{id}/daily-logs")]
@@ -552,7 +557,12 @@ namespace EasyLang.Controllers
 
             if (!await HasEditorAccessAsync(activity.ProjectId, editorId, userRole))
             {
-                return Forbid();
+                return StatusCode(403, new { error = "Only Chief Editors, Project Managers, or Admins can log translation defects." });
+            }
+
+            if (!await IsSubmittedForReviewAsync(activity))
+            {
+                return BadRequest(new { error = "This task has not been sent for review by the translator yet." });
             }
 
             if (string.IsNullOrWhiteSpace(dto.RevisionComment))
@@ -587,20 +597,26 @@ namespace EasyLang.Controllers
 
             // Story #10: Send in-app alert notification to translator about the correction setback
             var project = await _context.Projects.FindAsync(activity.ProjectId);
-            var defectAlert = new AlertNotification
+            var alertTitle = $"Correction Setback: {project?.Name ?? "Project"}";
+            if (alertTitle.Length > 150) alertTitle = alertTitle.Substring(0, 150);
+
+            if (activity.TranslatorId > 0)
             {
-                UserId = activity.TranslatorId,
-                ProjectId = activity.ProjectId,
-                ActivityId = activity.Id,
-                AlertType = "RevisionCorrection",
-                Severity = dto.Severity == "Critical" ? "Urgent" : "Warning",
-                Title = $"Correction Setback: {project?.Name ?? "Project"}",
-                Message = $"Editor has assigned a {dto.Severity} correction ({dto.ErrorCategory}). Workload remaining increased by +{workload.CorrectionSetbackPercentage:F1}% ({workload.RemainingHoursEstimate:F1} hrs remaining).",
-                IsDismissed = false,
-                CreatedAt = DateTime.UtcNow
-            };
-            _context.AlertNotifications.Add(defectAlert);
-            await _context.SaveChangesAsync();
+                var defectAlert = new AlertNotification
+                {
+                    UserId = activity.TranslatorId,
+                    ProjectId = activity.ProjectId,
+                    ActivityId = activity.Id,
+                    AlertType = "RevisionCorrection",
+                    Severity = dto.Severity == "Critical" ? "Urgent" : "Warning",
+                    Title = alertTitle,
+                    Message = $"Editor has assigned a {dto.Severity} correction ({dto.ErrorCategory}). Workload remaining increased by +{workload.CorrectionSetbackPercentage:F1}% ({workload.RemainingHoursEstimate:F1} hrs remaining).",
+                    IsDismissed = false,
+                    CreatedAt = DateTime.UtcNow
+                };
+                _context.AlertNotifications.Add(defectAlert);
+                await _context.SaveChangesAsync();
+            }
 
             var editorInitials = User.FindFirst(ClaimTypes.Name)?.Value ?? "CE";
 
@@ -646,7 +662,12 @@ namespace EasyLang.Controllers
 
             if (!await HasEditorAccessAsync(activity.ProjectId, editorId, userRole))
             {
-                return Forbid();
+                return StatusCode(403, new { error = "Only Chief Editors, Project Managers, or Admins can log translation defects." });
+            }
+
+            if (!await IsSubmittedForReviewAsync(activity))
+            {
+                return BadRequest(new { error = "This task has not been sent for review by the translator yet." });
             }
 
             if (string.IsNullOrWhiteSpace(dto.Status))

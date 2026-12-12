@@ -3,6 +3,28 @@ import React, { useState, useEffect } from 'react';
 import NotificationBell from './NotificationBell';
 import Sidebar from './Sidebar';
 
+const parseJsonSafe = async (res) => {
+  const body = await res.text();
+  if (!body) return {};
+  try {
+    return JSON.parse(body);
+  } catch {
+    return { error: body };
+  }
+};
+
+const isProjectReviewable = (project) => {
+  if (!project) return false;
+  const st = project.status;
+  return Boolean(
+    project.submittedForReview ||
+    st === 'In Review' ||
+    st === 'Revision Requested' ||
+    st === 'Approved' ||
+    project.lastSubmittedAt
+  );
+};
+
 export default function ChiefEditorDashboard({ userProfile, onLogout }) {
   const [projects, setProjects] = useState([]);
   const [chiefEditors, setChiefEditors] = useState([]);
@@ -73,6 +95,9 @@ export default function ChiefEditorDashboard({ userProfile, onLogout }) {
   };
 
   const openReviewModal = async (project) => {
+    if (!isProjectReviewable(project)) {
+      return;
+    }
     setReviewModalProject(project);
     setActiveModalTab('defects');
     setReviewHoursInput(project.reviewHours != null ? project.reviewHours.toString() : '');
@@ -149,7 +174,7 @@ export default function ChiefEditorDashboard({ userProfile, onLogout }) {
         })
       });
 
-      const data = await res.json();
+      const data = await parseJsonSafe(res);
       if (res.ok) {
         setDefectFeedback({
           error: '',
@@ -163,7 +188,7 @@ export default function ChiefEditorDashboard({ userProfile, onLogout }) {
           headers: { 'Authorization': `Bearer ${token}` }
         });
         if (detailRes.ok) {
-          const detailData = await detailRes.json();
+          const detailData = await parseJsonSafe(detailRes);
           setReviewDetails(detailData);
         }
         fetchProjects();
@@ -171,7 +196,7 @@ export default function ChiefEditorDashboard({ userProfile, onLogout }) {
           setReviewModalProject(prev => prev ? { ...prev, status: data.status } : null);
         }
       } else {
-        setDefectFeedback({ error: data.error || 'Failed to log defect.', success: '' });
+        setDefectFeedback({ error: data.error || `Failed to log defect (HTTP ${res.status}).`, success: '' });
       }
     } catch (err) {
       setDefectFeedback({ error: 'Failed to connect to backend server.', success: '' });
@@ -204,7 +229,7 @@ export default function ChiefEditorDashboard({ userProfile, onLogout }) {
         })
       });
 
-      const data = await res.json();
+      const data = await parseJsonSafe(res);
       if (res.ok) {
         setRevisionComment('');
         setDefectFeedback({
@@ -220,11 +245,11 @@ export default function ChiefEditorDashboard({ userProfile, onLogout }) {
           headers: { 'Authorization': `Bearer ${token}` }
         });
         if (detailRes.ok) {
-          setReviewDetails(await detailRes.json());
+          setReviewDetails(await parseJsonSafe(detailRes));
         }
         fetchProjects();
       } else {
-        setDefectFeedback({ error: data.error || 'Could not update status.', success: '' });
+        setDefectFeedback({ error: data.error || `Could not update status (HTTP ${res.status}).`, success: '' });
       }
     } catch (err) {
       setDefectFeedback({ error: 'Network error while updating status.', success: '' });
@@ -316,8 +341,8 @@ export default function ChiefEditorDashboard({ userProfile, onLogout }) {
         setReviewModalProject(prev => prev ? { ...prev, reviewHours: val } : null);
         setReviewSuccess('Review hours budget updated successfully!');
       } else {
-        const data = await res.json();
-        setReviewError(data.error || 'Failed to save review hours.');
+        const data = await parseJsonSafe(res);
+        setReviewError(data.error || `Failed to save review hours (HTTP ${res.status}).`);
       }
     } catch (err) {
       setReviewError('Failed to connect to backend server.');
@@ -350,7 +375,7 @@ export default function ChiefEditorDashboard({ userProfile, onLogout }) {
         })
       });
 
-      const data = await res.json();
+      const data = await parseJsonSafe(res);
       if (res.ok) {
         setAssistantFeedback({ error: '', success: data.message || 'Assistant Chief Editor assigned!' });
         fetchProjects();
@@ -604,12 +629,11 @@ export default function ChiefEditorDashboard({ userProfile, onLogout }) {
                     </td>
                   </tr>
                 ) : (
-                  currentProjects.map((project, idx) => {
-                    const submissionDates = ['Sep 8, 2026', 'Sep 7, 2026', 'Sep 7, 2026', 'Sep 7, 2026', 'Sep 7, 2026', 'Sep 7, 2026', 'Sep 6, 2026'];
-                    const submittedOn = project.lastSubmittedAt || submissionDates[(startIndex + idx) % submissionDates.length];
-
-                    const fileTypeLabel = project.attachmentType || ((startIndex + idx) % 2 === 0 ? 'DOCX' : 'PDF');
-                    const isDocx = fileTypeLabel.toUpperCase() !== 'PDF';
+                  currentProjects.map((project) => {
+                    const reviewable = isProjectReviewable(project);
+                    const submittedOn = project.lastSubmittedAt || null;
+                    const fileTypeLabel = project.attachmentType || null;
+                    const isDocx = fileTypeLabel ? fileTypeLabel.toUpperCase() !== 'PDF' : false;
 
                     return (
                       <tr key={project.projectId} className="hover:bg-slate-50/70 transition-colors">
@@ -643,6 +667,12 @@ export default function ChiefEditorDashboard({ userProfile, onLogout }) {
                               </span>
                             )}
                           </div>
+                          {reviewable && (project.attachmentName || project.latestSubmissionNotes) && (
+                            <p className="text-[11px] text-indigo-700 mt-1 truncate max-w-xs" title={project.latestSubmissionNotes || project.attachmentName}>
+                              {project.attachmentName ? `📎 ${project.attachmentName}` : '📝 Review submission ready'}
+                              {project.latestSubmissionNotes ? ` — "${project.latestSubmissionNotes}"` : ''}
+                            </p>
+                          )}
                         </td>
 
                         <td className="py-4 px-5">
@@ -667,36 +697,55 @@ export default function ChiefEditorDashboard({ userProfile, onLogout }) {
                         </td>
 
                         <td className="py-4 px-5 text-xs text-slate-500 font-medium whitespace-nowrap">
-                          {submittedOn}
+                          {submittedOn || <span className="text-slate-400 italic">Not submitted</span>}
                         </td>
 
                         <td className="py-4 px-5 text-xs text-slate-500 font-semibold whitespace-nowrap">
-                          <span className="inline-flex items-center gap-1.5">
-                            {isDocx ? (
-                              <>
-                                <svg className="w-4 h-4 text-indigo-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                                </svg>
-                                {fileTypeLabel}
-                              </>
-                            ) : (
-                              <>
-                                <svg className="w-4 h-4 text-rose-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
-                                </svg>
-                                PDF
-                              </>
-                            )}
-                          </span>
+                          {fileTypeLabel ? (
+                            <span className="inline-flex items-center gap-1.5" title={project.attachmentName || fileTypeLabel}>
+                              {isDocx ? (
+                                <>
+                                  <svg className="w-4 h-4 text-indigo-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                                  </svg>
+                                  {fileTypeLabel}
+                                </>
+                              ) : (
+                                <>
+                                  <svg className="w-4 h-4 text-rose-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
+                                  </svg>
+                                  {fileTypeLabel}
+                                </>
+                              )}
+                            </span>
+                          ) : (
+                            <span className="text-slate-400">&mdash;</span>
+                          )}
                         </td>
 
                         <td className="py-4 px-5 text-right whitespace-nowrap">
-                          <button 
-                            onClick={() => openReviewModal(project)}
-                            className="px-3.5 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-lg text-xs font-bold transition-colors border border-indigo-200 cursor-pointer"
-                          >
-                            {project.reviewHours != null ? `Review (${project.reviewHours}h)` : 'Review'}
-                          </button>
+                          {reviewable ? (
+                            <button 
+                              onClick={() => openReviewModal(project)}
+                              className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors border cursor-pointer ${
+                                project.status === 'In Review'
+                                  ? 'bg-[#4f46e5] hover:bg-[#4338ca] text-white border-[#4f46e5] shadow-xs'
+                                  : 'bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border-indigo-200'
+                              }`}
+                            >
+                              {project.reviewHours != null ? `Review (${project.reviewHours}h)` : 'Review'}
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled
+                              title="Translator must send this task for review before you can review it"
+                              className="px-3 py-1.5 bg-slate-100 text-slate-400 rounded-lg text-xs font-semibold border border-slate-200 cursor-not-allowed"
+                            >
+                              Awaiting Submission
+                            </button>
+                          )}
                         </td>
                       </tr>
                     );
@@ -834,6 +883,108 @@ export default function ChiefEditorDashboard({ userProfile, onLogout }) {
                     {defectFeedback.success}
                   </div>
                 )}
+
+                {/* What to Review & Translator Changes */}
+                <div className="bg-indigo-50/50 border border-indigo-200 rounded-xl p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-xs font-extrabold uppercase tracking-wider text-indigo-900">
+                      What to Review &amp; Translator Changes
+                    </h3>
+                    {reviewDetails?.latestSubmission?.submissionDate && (
+                      <span className="text-[11px] font-semibold text-indigo-700 bg-white px-2.5 py-0.5 rounded-full border border-indigo-200">
+                        Submitted: {reviewDetails.latestSubmission.submissionDate}
+                      </span>
+                    )}
+                  </div>
+
+                  {isLoadingDetails ? (
+                    <p className="text-xs text-slate-500">Loading translator submission and changes...</p>
+                  ) : (
+                    <>
+                      {reviewDetails?.latestSubmission ? (
+                        <div className="bg-white rounded-xl border border-indigo-100 p-3 space-y-2 text-xs">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
+                              {reviewDetails.latestSubmission.attachmentFileName ? (
+                                <span className="font-bold text-indigo-700 bg-indigo-50 px-2.5 py-1 rounded-lg border border-indigo-200">
+                                  📎 {reviewDetails.latestSubmission.attachmentFileName} ({reviewDetails.latestSubmission.attachmentFileType || 'DOCX'})
+                                </span>
+                              ) : (
+                                <span className="font-semibold text-slate-500">Text-only submission</span>
+                              )}
+                              <span className="text-[11px] font-bold text-slate-700">
+                                Progress: {parseFloat(reviewDetails.latestSubmission.completedProgress || 0).toFixed(1)}%
+                              </span>
+                              <span className="text-[11px] font-semibold text-slate-500">
+                                &bull; Est. Remaining: {parseFloat(reviewDetails.latestSubmission.remainingHours || 0).toFixed(1)}h
+                              </span>
+                            </div>
+                            {reviewDetails.estimations?.length > 1 && (() => {
+                              const prev = reviewDetails.estimations[1];
+                              const delta = parseFloat(reviewDetails.latestSubmission.completedProgress || 0) - parseFloat(prev?.completedProgress || 0);
+                              if (delta === 0) return null;
+                              return (
+                                <span className={`text-[11px] font-bold px-2 py-0.5 rounded ${delta > 0 ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}>
+                                  {delta > 0 ? `+${delta.toFixed(1)}%` : `${delta.toFixed(1)}%`} since last submission
+                                </span>
+                              );
+                            })()}
+                          </div>
+
+                          {reviewDetails.latestSubmission.completedText ? (
+                            <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-100 text-slate-700">
+                              <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-0.5">
+                                Translator Submission Notes
+                              </span>
+                              <p className="text-xs whitespace-pre-wrap">{reviewDetails.latestSubmission.completedText}</p>
+                            </div>
+                          ) : (
+                            <p className="text-[11px] text-slate-400 italic">No summary notes provided in this submission.</p>
+                          )}
+                        </div>
+                      ) : (
+                        <div className="bg-white rounded-xl border border-indigo-100 p-3 text-xs text-slate-500">
+                          {reviewDetails?.latestAttachmentName ? (
+                            <span className="font-bold text-indigo-700">
+                              📎 Attached File: {reviewDetails.latestAttachmentName} ({reviewDetails.latestAttachmentType || 'DOCX'})
+                            </span>
+                          ) : (
+                            <span>No submission summary recorded yet.</span>
+                          )}
+                        </div>
+                      )}
+
+                      <div className="space-y-1.5">
+                        <span className="block text-[11px] font-bold text-indigo-900">
+                          Recent Translator Work Logs / Changes ({reviewDetails?.dailyLogs?.length || 0})
+                        </span>
+                        {!reviewDetails?.dailyLogs || reviewDetails.dailyLogs.length === 0 ? (
+                          <p className="text-[11px] text-slate-500 bg-white/80 rounded-lg p-2.5 border border-indigo-100">
+                            No daily work logs recorded by the translator yet.
+                          </p>
+                        ) : (
+                          <div className="max-h-40 overflow-y-auto space-y-1.5 pr-1">
+                            {reviewDetails.dailyLogs.map((log) => (
+                              <div key={log.id} className="bg-white rounded-lg border border-indigo-100 px-3 py-2 text-xs flex flex-col gap-0.5">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <span className="font-bold text-slate-800">{log.logDate}</span>
+                                  <div className="flex items-center gap-2 text-[11px] font-semibold text-slate-600">
+                                    <span className="text-emerald-700 font-bold">+{parseFloat(log.progressPercentage || 0).toFixed(1)}%</span>
+                                    {log.pagesTranslated != null && <span>&bull; {log.pagesTranslated} pages</span>}
+                                    {log.hoursSpent != null && <span>&bull; {log.hoursSpent}h</span>}
+                                  </div>
+                                </div>
+                                {log.notes && (
+                                  <p className="text-[11px] text-slate-600">{log.notes}</p>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </>
+                  )}
+                </div>
 
                 {/* Status Toggles Bar (Send back to Translator / Keep In Review / Approve) */}
                 <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5">

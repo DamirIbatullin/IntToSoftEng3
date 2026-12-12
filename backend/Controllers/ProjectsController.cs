@@ -69,6 +69,8 @@ namespace EasyLang.Controllers
         public string? attachmentName { get; set; }
         public string? attachmentType { get; set; }
         public string? lastSubmittedAt { get; set; }
+        public bool submittedForReview { get; set; }
+        public string? latestSubmissionNotes { get; set; }
         public int defectsCount { get; set; }
         public int openDefectsCount { get; set; }
         public string? createdAt { get; set; }
@@ -400,6 +402,8 @@ namespace EasyLang.Controllers
                     attachmentName = attachmentName,
                     attachmentType = attachmentType,
                     lastSubmittedAt = lastSubmitted.HasValue ? lastSubmitted.Value.ToString("yyyy-MM-dd") : null,
+                    submittedForReview = status == "In Review" || status == "Revision Requested" || status == "Approved" || lastSubmitted.HasValue || (latestEst?.SubmittedForReview ?? false),
+                    latestSubmissionNotes = latestEst?.CompletedText,
                     defectsCount = defSum?.TotalDefects ?? 0,
                     openDefectsCount = defSum?.OpenDefects ?? 0,
                     createdAt = p.CreatedAt.HasValue ? p.CreatedAt.Value.ToString("yyyy-MM-dd") : null,
@@ -681,6 +685,22 @@ namespace EasyLang.Controllers
                 createdAt = d.CreatedAt
             }).ToList();
 
+            var dailyLogs = new List<DailyWorkRecord>();
+            try
+            {
+                dailyLogs = await _context.DailyWorkRecords
+                    .Where(d => d.ActivityId == activity.Id)
+                    .OrderByDescending(d => d.LogDate)
+                    .ThenByDescending(d => d.Id)
+                    .ToListAsync();
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Notice querying DailyWorkRecords in details: {ex.Message}");
+            }
+
+            var latestSubmission = estimations.FirstOrDefault(w => w.SubmittedForReview) ?? estimations.FirstOrDefault();
+
             return Ok(new
             {
                 projectId = project.Id,
@@ -694,6 +714,30 @@ namespace EasyLang.Controllers
                 latestAttachmentName = activity.LatestAttachmentName,
                 latestAttachmentType = activity.LatestAttachmentType,
                 lastSubmittedAt = activity.LastSubmittedAt,
+                submittedForReview = activity.Status == "In Review" || activity.Status == "Revision Requested" || activity.Status == "Approved" || activity.LastSubmittedAt.HasValue || estimations.Any(w => w.SubmittedForReview),
+                latestSubmission = latestSubmission == null ? null : new
+                {
+                    id = latestSubmission.Id,
+                    remainingHours = latestSubmission.RemainingHours,
+                    remainingPercentage = latestSubmission.RemainingPercentage,
+                    completedProgress = latestSubmission.CompletedProgress,
+                    completedText = latestSubmission.CompletedText,
+                    attachmentFileName = latestSubmission.AttachmentFileName,
+                    attachmentFileType = latestSubmission.AttachmentFileType,
+                    submittedForReview = latestSubmission.SubmittedForReview,
+                    submissionDate = latestSubmission.SubmissionDate.ToString("yyyy-MM-dd"),
+                    createdAt = latestSubmission.CreatedAt
+                },
+                dailyLogs = dailyLogs.Select(d => new
+                {
+                    id = d.Id,
+                    logDate = d.LogDate.ToString("yyyy-MM-dd"),
+                    progressPercentage = d.ProgressPercentage,
+                    pagesTranslated = d.PagesTranslated,
+                    hoursSpent = d.HoursSpent,
+                    notes = d.Notes,
+                    createdAt = d.CreatedAt
+                }),
                 estimations = estimations.Select(w => new
                 {
                     id = w.Id,
